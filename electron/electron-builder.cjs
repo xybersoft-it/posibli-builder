@@ -73,8 +73,9 @@ module.exports = {
   },
   files: ['**/*', '!**/*.map', '!**/*.md', '!**/test/**', '!**/tests/**'],
   asar: true,
-  // Native add-ons cannot be loaded from inside an asar archive.
-  asarUnpack: ['**/*.node'],
+  // Native add-ons cannot be loaded from inside an asar archive, and neither can the DLLs sharp's add-on
+  // loads from its own folder (libvips), so the @img packages are unpacked whole.
+  asarUnpack: ['**/*.node', '**/node_modules/sharp/**/*', '**/node_modules/@img/**/*'],
   // better-sqlite3 and serialport ship Node-API prebuilds (ABI-stable across Node and Electron), so there is
   // nothing to compile; a rebuild would only demand a C++ toolchain on the build machine.
   npmRebuild: false,

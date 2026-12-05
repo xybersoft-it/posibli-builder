@@ -2,6 +2,8 @@
 data/generated/
 dist-desktop/
 dist-cashier/
+# Windows packages downloaded by electron/stage.mjs
+.cache/
 # electron/release/ and electron/test-support/.fake-app/ are ignored in electron/.gitignore
 
 .DS_Store

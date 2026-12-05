@@ -7,6 +7,7 @@
 // installer only needs the packages that are `external` in the bundles (see RUNTIME_PACKAGES).
 //
 // Expected in the app dir before this runs: server.cjs, public/ (built by build), electron/ (build-shell.mjs).
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
@@ -70,27 +71,68 @@ const RUNTIME_PACKAGES = [
   ]),
 ];
 
+// The installer only runs on 64-bit Windows, but this script runs on the build machine (usually a Mac).
+// Packages that ship one binary per platform (sharp: @img/sharp-<os>-<cpu>) are installed for the build
+// machine only, so the Windows x64 one is fetched from npm (cached in .cache/) and the others are left out.
+const TARGET = { os: 'win32', cpu: 'x64' };
+const fetchCache = path.join(root, '.cache', 'win32-packages');
+
+// package.json "os"/"cpu" lists: ["darwin"] allows only darwin, ["!win32"] allows all but win32.
+function allows(list, value) {
+  if (!Array.isArray(list) || list.length === 0) return true;
+  if (list.includes(`!${value}`)) return false;
+  const positive = list.filter((v) => !v.startsWith('!'));
+  return positive.length === 0 || positive.includes(value);
+}
+const runsOnTarget = (pkg) => allows(pkg.os, TARGET.os) && allows(pkg.cpu, TARGET.cpu);
+
+// Downloads name@spec from the npm registry (npm checks its integrity) and unpacks it once into the cache.
+function fetchForTarget(name, spec) {
+  const dir = path.join(fetchCache, `${name.replace('/', '+')}@${spec}`, 'package');
+  if (fs.existsSync(path.join(dir, 'package.json'))) return dir;
+  const tmp = path.join(fetchCache, '.tmp');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  const packed = spawnSync('npm', ['pack', `${name}@${spec}`, '--pack-destination', tmp, '--json', '--silent'], { encoding: 'utf8', shell: process.platform === 'win32' });
+  if (packed.status !== 0) fail(`could not download ${name}@${spec} for ${TARGET.os}-${TARGET.cpu}: ${(packed.stderr || '').trim()}`);
+  const tarball = path.join(tmp, JSON.parse(packed.stdout)[0].filename);
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  const untar = spawnSync('tar', ['-xzf', tarball, '-C', path.dirname(dir)], { encoding: 'utf8' });
+  if (untar.status !== 0) fail(`could not unpack ${tarball}: ${untar.stderr}`);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(`[desktop:stage] fetched ${name}@${spec} for ${TARGET.os}-${TARGET.cpu}`);
+  return dir;
+}
+
 // Transitive closure of runtime dependencies, resolved against the root install (hoisted layout).
-function packageDir(name) {
+function installedDir(name) {
   const dir = path.join(rootNodeModules, ...name.split('/'));
   return fs.existsSync(path.join(dir, 'package.json')) ? dir : null;
 }
-const needed = new Map(); // name -> version
-const queue = [...RUNTIME_PACKAGES];
+const needed = new Map(); // name -> { version, dir }
+const skipped = [];
+const queue = RUNTIME_PACKAGES.map((name) => ({ name }));
 while (queue.length) {
-  const name = queue.shift();
+  const { name, spec, optional } = queue.shift();
   if (needed.has(name)) continue;
-  const dir = packageDir(name);
+  let dir = installedDir(name);
+  // A Windows x64 binary package the build machine skipped installing.
+  if (!dir && optional && name.includes(`${TARGET.os}-${TARGET.cpu}`)) dir = fetchForTarget(name, spec);
   if (!dir) {
-    // Optional dependencies (other platforms' binaries) are legitimately absent.
+    // Other optional dependencies (other platforms' binaries) are legitimately absent.
     if (RUNTIME_PACKAGES.includes(name)) fail(`runtime package ${name} is not installed in the root node_modules`);
     continue;
   }
   const pkg = readJson(path.join(dir, 'package.json'));
-  needed.set(name, pkg.version);
-  for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
+  if (!runsOnTarget(pkg)) {
+    skipped.push(name);
+    continue;
+  }
+  needed.set(name, { version: pkg.version, dir });
+  for (const [dep, depSpec] of Object.entries(pkg.dependencies ?? {})) queue.push({ name: dep, spec: depSpec });
+  for (const [dep, depSpec] of Object.entries(pkg.optionalDependencies ?? {})) {
     if (/-wasm32$/.test(dep)) continue; // WebAssembly fallbacks are never used where a native build exists
-    queue.push(dep);
+    queue.push({ name: dep, spec: depSpec, optional: true });
   }
 }
 
@@ -109,13 +151,12 @@ function keep(pkgName) {
     return true;
   };
 }
-for (const [name] of needed) {
-  const dir = packageDir(name);
+for (const [name, { dir }] of needed) {
   fs.cpSync(dir, path.join(outModules, ...name.split('/')), { recursive: true, filter: keep(name), dereference: true });
 }
 
 const rootPkg = readJson(path.join(appRoot, 'package.json'));
-const dependencies = Object.fromEntries([...needed].filter(([n]) => RUNTIME_PACKAGES.includes(n)).map(([n, v]) => [n, v]));
+const dependencies = Object.fromEntries([...needed].filter(([n]) => RUNTIME_PACKAGES.includes(n)).map(([n, { version }]) => [n, version]));
 fs.writeFileSync(
   path.join(appDir, 'package.json'),
   JSON.stringify(
@@ -142,4 +183,8 @@ const sqliteBinary = path.join(outModules, 'better-sqlite3', 'prebuilds', 'win32
 if (!isCashier && !fs.existsSync(sqliteBinary)) {
   fail('better-sqlite3 has no win32-x64 prebuilt binary in this install, and the desktop build does not compile native code.');
 }
+if (needed.has('sharp') && !needed.has(`@img/sharp-${TARGET.os}-${TARGET.cpu}`)) {
+  fail(`sharp is shipped without @img/sharp-${TARGET.os}-${TARGET.cpu}: image processing would fail on Windows.`);
+}
+if (skipped.length) console.log(`[desktop:stage] left out (not for ${TARGET.os}-${TARGET.cpu}): ${skipped.join(', ')}`);
 console.log(`[desktop:stage] ${path.relative(root, appDir) || '.'}: package.json + ${needed.size} runtime packages (${[...needed.keys()].join(', ')})`);

@@ -64,7 +64,23 @@ recompiling, so `npmRebuild` is off and no C++ toolchain is needed. `.node` file
 are unpacked from the asar. `stage.mjs` fails the build if the `win32-x64` better-sqlite3 binary is missing.
 If a future native dependency is not Node-API, add `@electron/rebuild` for it.
 
+`sharp` ships one npm package per platform (`@img/sharp-<os>-<cpu>`), and npm installs only the build
+machine's (on a Mac, `darwin-arm64`). `stage.mjs` leaves out every package whose `os`/`cpu` excludes
+`win32`/`x64`, downloads the missing `@img/sharp-win32-x64` at the version sharp pins (cached in
+`builder/.cache/win32-packages/`), and fails if sharp would ship without it. `sharp` and `@img/*` are
+unpacked from the asar whole, because the add-on loads libvips DLLs from its own folder.
+
 ### Signing (external dependency: the company certificate)
+
+Azure Trusted Signing (preferred; full setup in `../SIGNING.md`):
+
+| Variable | Meaning |
+|---|---|
+| `POSIBLI_AZURE_SIGN_ENDPOINT`, `_ACCOUNT`, `_PROFILE` | Account URI, account name, certificate profile. All three or none. |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | App registration credentials; without them the Azure CLI login (`az login`) is used. |
+| `JSIGN_JAR` | Optional: jsign jar to run with `java` instead of `jsign` on PATH. |
+
+Certificate file:
 
 | Variable | Meaning |
 |---|---|
