@@ -63,20 +63,10 @@ troubleshooting.
 
 ## Releasing (automatic updates)
 
-Installed copies update themselves from this repository's GitHub releases (`electron/publish.cjs`; details in
-`electron/README.md`, "Updates"). The repository must stay public, because installed copies download
-without a token.
-
-1. Bump `version` in `../posibli-integration/package.json`. Installed copies only take a higher version.
-2. `npm run desktop:build:app && npm run desktop:dist`.
-3. Commit and push this repo (the release tag points at the pushed commit).
-4. `npm run desktop:release -- --notes "What changed"`. This uploads the installer, its `.blockmap` and
-   `latest.yml` as release `v<version>`. Add `--draft` to check the release before installed copies see it,
-   and `--allow-unsigned` for an unsigned build.
-
-The script refuses when `latest.yml` doesn't match the installer, when the release already exists (never
-replace a published release: bump the version), when the repo is private, or when the build is unsigned
-without `--allow-unsigned`.
+Installed copies update themselves from this repository's GitHub releases. See [RELEASING.md](RELEASING.md)
+for how to release a version and what then happens on customers' PCs. In short: bump the version in
+`../posibli-integration/package.json`, run `desktop:build:app` and `desktop:dist`, push, then run
+`npm run desktop:release`.
 
 ## Output
 
