@@ -33,12 +33,48 @@ npm test                    # unit tests (license, data, electron, cashier)
 Re-run `desktop:build:app` whenever posibli-integration's server, client or schema changes; `desktop:dist`
 alone packages whatever is already in `dist-desktop/`.
 
+## Schema changes (updating installed databases)
+
+Installing a new version keeps the customer's `posibli.db`. Every install starts from the frozen
+`data/shipped/000-baseline.sql` and is brought up to date by the append-only list in `data/migrations.ts`;
+`data/generated/baseline.sql` is only the target. `desktop:build:app` runs `desktop:check:migrations`, which
+fails when baseline + migrations would not produce the current `prisma/schema.prisma` and prints the SQL that would.
+
+```
+npm run desktop:check:migrations          # after desktop:generate; also part of desktop:build:app
+npm run desktop:migration:new -- <name>   # writes data/schema-migrations/NNN-<name>.ts and registers it
+```
+
+Review the generated file before shipping: Prisma rebuilds a table to change a column, and a new
+`NOT NULL` column or tightened constraint fails on existing rows unless the SQL fills them in (the
+upgrade then stops with an error and the database is left as it was). Never edit `shipped/000-baseline.sql`
+or a migration that has shipped; fix forward with a new migration. Migrations run with foreign keys off (so a
+table rebuild cannot cascade-delete child rows) and each one is rolled back if `PRAGMA foreign_key_check`
+finds broken references.
+
 ## Code signing
 
 Unsigned builds work but make Windows SmartScreen warn "Unknown publisher". To sign with an SSL.com
 eSigner cloud certificate (from this Mac, no Windows or USB token needed), follow [SIGNING.md](SIGNING.md):
 buying the certificate, the `POSIBLI_ESIGNER_*` settings, building, checking the signature and
 troubleshooting.
+
+## Releasing (automatic updates)
+
+Installed copies update themselves from this repository's GitHub releases (`electron/publish.cjs`; details in
+`electron/README.md`, "Updates"). The repository must stay public, because installed copies download
+without a token.
+
+1. Bump `version` in `../posibli-integration/package.json`. Installed copies only take a higher version.
+2. `npm run desktop:build:app && npm run desktop:dist`.
+3. Commit and push this repo (the release tag points at the pushed commit).
+4. `npm run desktop:release -- --notes "What changed"`. This uploads the installer, its `.blockmap` and
+   `latest.yml` as release `v<version>`. Add `--draft` to check the release before installed copies see it,
+   and `--allow-unsigned` for an unsigned build.
+
+The script refuses when `latest.yml` doesn't match the installer, when the release already exists (never
+replace a published release: bump the version), when the repo is private, or when the build is unsigned
+without `--allow-unsigned`.
 
 ## Output
 
@@ -56,7 +92,7 @@ The installer version is posibli-integration's `package.json` version.
 | Folder | What |
 |---|---|
 | `server/` | Desktop server entry: composes posibli-integration's route modules with the license gate. |
-| `data/` | SQLite data layer: Mongoose and Prisma shims, schema generator (`data/generated/`, git-ignored). |
+| `data/` | SQLite data layer: Mongoose and Prisma shims, schema generator (`data/generated/`, git-ignored), frozen baseline (`data/shipped/`) and migrations (`data/migrations.ts`, `data/schema-migrations/`). |
 | `license/` | License key, first-run setup and device seats. See `license/README.md`. |
 | `build/` | Server bundler (with the cloud-only cut list), client build, smoke test. |
 | `electron/` | Back Office shell, printer bridge, backups, packaging. See `electron/README.md`. |

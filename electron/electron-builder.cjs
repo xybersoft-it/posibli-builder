@@ -82,6 +82,9 @@ module.exports = {
   compression: 'normal',
   // The second program: the packed Cashier app, copied beside the back office as <install folder>\Cashier.
   ...(isCashier ? {} : { extraFiles: [{ from: path.join(__dirname, 'release', 'cashier', 'win-unpacked'), to: 'Cashier' }] }),
+  // Update feed (electron/updates.ts). Only the installer's app carries it: one installer updates both programs.
+  // Building never uploads (dist.mjs passes --publish never); `npm run desktop:release` does.
+  ...(isCashier ? {} : { publish: [require('./publish.cjs')] }),
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: path.join(__dirname, 'assets', 'icon.png'),
@@ -91,6 +94,9 @@ module.exports = {
     oneClick: false,
     // Installs for the whole PC (the back office server must outlive any one Windows user).
     perMachine: true,
+    // Ships elevate.exe and marks latest.yml isAdminRightsRequired, so an automatic update of this per-machine
+    // install runs elevated (one UAC prompt) instead of failing to write to Program Files.
+    packElevateHelper: true,
     include: path.join(__dirname, 'installer.nsh'),
     allowToChangeInstallationDirectory: true,
     allowElevation: true,

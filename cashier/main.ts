@@ -1,6 +1,8 @@
 // Posibli Cashier: a window onto the cashier app served by the Posibli Back Office, plus the receipt printer and
 // cash drawer on THIS PC. It holds no data and runs no server. The back office may be on this PC or another one.
 import { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } from 'electron';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildHandlers, registerIpc, type AppActions } from '../electron/ipc';
@@ -136,6 +138,24 @@ function registerConnectIpc(): void {
   );
 }
 
+// Updates: the installer that updates this program is the Back Office's, installed beside it
+// (<install folder>\Posibli Back Office.exe, this program in <install folder>\Cashier). Starting it with
+// --check-updates checks, asks and installs without starting its server; if it is already running it does the
+// check itself. Either way this window is closed by the installer and reopened afterwards (installer.nsh).
+const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+function askBackOfficeToCheckForUpdates(): void {
+  if (!app.isPackaged || process.platform !== 'win32' || process.env.POSIBLI_NO_UPDATES === '1') return;
+  const exe = path.join(path.dirname(process.execPath), '..', 'Posibli Back Office.exe');
+  if (!fs.existsSync(exe)) return log(`no back office beside this program (${exe}); updates are not checked`);
+  try {
+    const child = spawn(exe, ['--check-updates'], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.on('error', (err) => log(`update check could not start: ${err.message}`));
+    child.unref();
+  } catch (err) {
+    log(`update check could not start: ${(err as Error).message}`);
+  }
+}
+
 async function start(): Promise<void> {
   const userData = app.getPath('userData');
   settings = new SettingsFile(userData);
@@ -151,6 +171,9 @@ async function start(): Promise<void> {
   Menu.setApplicationMenu(null);
   createWindow();
   await autoConnect();
+  // After the till is up, so a slow or offline check never delays the first sale.
+  setTimeout(askBackOfficeToCheckForUpdates, 60_000).unref();
+  setInterval(askBackOfficeToCheckForUpdates, UPDATE_CHECK_EVERY_MS).unref();
 }
 
 if (!app.requestSingleInstanceLock()) {

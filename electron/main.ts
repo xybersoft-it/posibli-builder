@@ -18,6 +18,8 @@ import { ServerController } from './server-controller';
 import { loadCreateDesktopServer } from './server-contract';
 import { SettingsFile } from './settings';
 import { ensureWritableDir } from './fs-util';
+import { autoUpdater } from 'electron-updater';
+import { createUpdates, type Updates, type UpdatesMode } from './updates';
 
 // Compiled to <app>/electron/main.js; the server bundle and client assets sit one level up.
 const APP_ROOT = path.resolve(__dirname, '..');
@@ -40,6 +42,11 @@ let scheduler: { stop(): void } | null = null;
 let settings: SettingsFile;
 let dataDir = '';
 let quitting = false;
+let started = false; // the full app (server, window, tray) is up
+let updates: Updates | null = null;
+// Started by Posibli Cashier only to look for an update: no server, window or tray (see updates.ts).
+const CHECK_UPDATES_FLAG = '--check-updates';
+const checkOnly = process.argv.includes(CHECK_UPDATES_FLAG);
 
 const log = (msg: string) => console.log(`${new Date().toISOString()} [shell] ${msg}`);
 
@@ -261,10 +268,33 @@ const actions: AppActions = {
 
 // ── Tray ─────────────────────────────────────────────────────────────────────
 
+function updatesMenuItem(): Electron.MenuItemConstructorOptions {
+  const s = updates?.state() ?? { status: 'disabled' as const, reason: '' };
+  switch (s.status) {
+    case 'ready':
+      return { label: `Restart to update to ${s.version}`, click: () => void updates?.promptInstall() };
+    case 'downloading':
+      return { label: `Downloading update ${s.version} (${s.percent}%)`, enabled: false };
+    case 'checking':
+      return { label: 'Checking for updates...', enabled: false };
+    case 'disabled':
+      return { label: `Version ${app.getVersion()}`, enabled: false };
+    default:
+      return { label: 'Check for updates...', click: () => void updates?.check({ manual: true }) };
+  }
+}
+
 function createTray(): void {
   const image = nativeImage.createFromPath(path.join(ASSETS_DIR, 'icon.png')).resize({ width: 16, height: 16 });
   tray = new Tray(image);
   tray.setToolTip('Posibli Back Office');
+  refreshTrayMenu();
+  tray.on('click', showMainWindow);
+  tray.on('double-click', showMainWindow);
+}
+
+function refreshTrayMenu(): void {
+  if (!tray) return;
   const menu = Menu.buildFromTemplate([
     { label: 'Show Posibli Back Office', click: showMainWindow },
     { label: 'Connect other devices...', click: showHostWindow },
@@ -289,11 +319,41 @@ function createTray(): void {
       },
     },
     { type: 'separator' },
+    updatesMenuItem(),
     { label: 'Quit', click: () => app.quit() },
   ]);
   tray.setContextMenu(menu);
-  tray.on('click', showMainWindow);
-  tray.on('double-click', showMainWindow);
+}
+
+// ── Updates ──────────────────────────────────────────────────────────────────
+
+function setupUpdates(mode: UpdatesMode): Updates {
+  const u = createUpdates({
+    updater: autoUpdater,
+    mode,
+    currentVersion: app.getVersion(),
+    log,
+    ask: async (opts) => (await dialog.showMessageBox({ ...opts, defaultId: 0, cancelId: opts.buttons.length - 1, noLink: true })).response,
+    onFinished: () => {
+      if (!started) app.quit();
+    },
+    onChange: () => refreshTrayMenu(),
+  });
+  // Only an installed build has app-update.yml; Windows only (the feed holds the Windows installer).
+  if (!app.isPackaged) u.disable('not packaged');
+  else if (process.platform !== 'win32') u.disable('not Windows');
+  else if (process.env.POSIBLI_NO_UPDATES === '1') u.disable('POSIBLI_NO_UPDATES=1');
+  return u;
+}
+
+async function startCheckOnly(): Promise<void> {
+  updates = setupUpdates('check-only');
+  if (updates.state().status === 'disabled') return void app.quit();
+  // Never linger in the background: a stuck download gives up after an hour.
+  setTimeout(() => {
+    if (!started) app.quit();
+  }, 60 * 60 * 1000).unref();
+  await updates.check();
 }
 
 // ── Startup / shutdown ───────────────────────────────────────────────────────
@@ -381,10 +441,17 @@ async function start(): Promise<void> {
 
   // Ask about the firewall after the window is up, so the first thing a new owner sees is the app.
   void askFirewall(false).catch((err) => log(`firewall step failed: ${(err as Error).message}`));
+
+  // A check-only copy that became the full app keeps its updater (one set of listeners on autoUpdater).
+  if (updates) updates.setMode('full');
+  else updates = setupUpdates('full');
+  refreshTrayMenu();
+  updates.start();
 }
 
 async function shutdown(): Promise<void> {
   scheduler?.stop();
+  updates?.stop();
   tray?.destroy();
   try {
     // A hung close must not keep the app alive forever.
@@ -392,12 +459,29 @@ async function shutdown(): Promise<void> {
   } catch (err) {
     log(`server close failed: ${(err as Error).message}`);
   }
+  // An update the user postponed ("Later") installs now, after the database is closed.
+  updates?.installOnQuitIfReady();
+}
+
+function startFull(): Promise<void> {
+  started = true;
+  return start();
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    if (argv.includes(CHECK_UPDATES_FLAG)) {
+      // The Cashier asks for an update check; this running copy does it (and shows any prompt).
+      void updates?.check();
+      return;
+    }
+    if (!started) {
+      // Someone opened Posibli Back Office while a check-only copy was running: become the full app.
+      void startFull().catch((err) => fatal('Posibli cannot start', String((err as Error)?.message ?? err)));
+      return;
+    }
     if (controller?.running) showMainWindow();
   });
   app.on('window-all-closed', () => {
@@ -409,5 +493,8 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     void shutdown().finally(() => app.exit(0));
   });
-  app.whenReady().then(start).catch((err) => fatal('Posibli cannot start', String((err as Error)?.message ?? err)));
+  app
+    .whenReady()
+    .then(() => (checkOnly ? startCheckOnly() : startFull()))
+    .catch((err) => fatal('Posibli cannot start', String((err as Error)?.message ?? err)));
 }

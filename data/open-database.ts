@@ -10,10 +10,11 @@ export const DB_FILE = "posibli.db";
 export interface DesktopMigration { id: string; sql: string }
 export interface OpenDatabaseOptions {
   dataDir: string;
-  /** Contents of generated/baseline.sql and generated/post-baseline.sql (embedded by the bundler). */
+  /** The FROZEN baseline every install starts from (shipped/000-baseline.sql, embedded by the bundler).
+   *  It must never change once shipped: an existing install never re-runs it. */
   baselineSql: string;
   postBaselineSql: string;
-  /** Ordered, append-only SQL migrations applied after the baseline. */
+  /** Ordered, append-only SQL migrations applied after the baseline (data/migrations.ts). */
   migrations?: DesktopMigration[];
 }
 export interface DatabaseHandle { file: string; applied: string[]; close(): void }
@@ -27,7 +28,11 @@ export function openDatabase(opts: OpenDatabaseOptions): DatabaseHandle {
     db.pragma("journal_mode = WAL");
     db.pragma("synchronous = FULL"); // a power cut must not lose or corrupt a sale
     db.pragma("busy_timeout = 10000");
-    db.pragma("foreign_keys = ON");
+    // Foreign keys stay OFF while migrating: SQLite cannot change a column in place, so a migration
+    // rebuilds the table (create new, copy, DROP old, rename), and with foreign keys ON that DROP would
+    // run ON DELETE CASCADE on every child row. The pragma is a no-op inside a transaction, so it is set
+    // here; integrity is checked with foreign_key_check before each step commits instead.
+    db.pragma("foreign_keys = OFF");
     db.exec(`CREATE TABLE IF NOT EXISTS _desktop_migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`);
     const done = new Set<string>(db.prepare("SELECT id FROM _desktop_migrations").all().map((r: any) => r.id));
     const record = db.prepare("INSERT INTO _desktop_migrations (id, applied_at) VALUES (?, ?)");
@@ -37,9 +42,18 @@ export function openDatabase(opts: OpenDatabaseOptions): DatabaseHandle {
     ];
     for (const step of steps) {
       if (done.has(step.id)) continue;
-      db.transaction(() => { db.exec(step.sql); record.run(step.id, new Date().toISOString()); })();
+      db.transaction(() => {
+        db.exec(step.sql);
+        const broken = db.prepare("PRAGMA foreign_key_check").all() as Array<{ table: string; parent: string }>;
+        if (broken.length) {
+          const first = broken[0];
+          throw new Error(`migration ${step.id} leaves ${broken.length} broken foreign key(s), e.g. ${first.table} -> ${first.parent}`);
+        }
+        record.run(step.id, new Date().toISOString());
+      })();
       applied.push(step.id);
     }
+    db.pragma("foreign_keys = ON");
   } finally {
     db.close();
   }
