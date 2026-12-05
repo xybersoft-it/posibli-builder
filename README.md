@@ -74,9 +74,14 @@ without a token.
    `latest.yml` as release `v<version>`. Add `--draft` to check the release before installed copies see it,
    and `--allow-unsigned` for an unsigned build.
 
-The script refuses when `latest.yml` doesn't match the installer, when the release already exists (never
+The script refuses when `latest.yml` doesn't match the installer, when the release is already published (never
 replace a published release: bump the version), when the repo is private, or when the build is unsigned
 without `--allow-unsigned`.
+
+On a slow or unreliable connection, each GitHub step (create the draft, upload each file, publish) is retried
+with backoff (5 s, 15 s, 45 s, 2¼ min). The release stays a draft, invisible to installed copies, until GitHub's
+copies of all three files match the local ones (size and sha256). If it still fails, run the same command
+again: it resumes the draft and only uploads files that are missing or incomplete.
 
 ## Output
 
