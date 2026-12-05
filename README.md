@@ -33,6 +33,24 @@ npm test                    # unit tests (license, data, electron, cashier)
 Re-run `desktop:build:app` whenever posibli-integration's server, client or schema changes; `desktop:dist`
 alone packages whatever is already in `dist-desktop/`.
 
+## Code signing (Azure Trusted Signing)
+
+Without signing, the installer builds but Windows SmartScreen warns "Unknown publisher". Signing runs on
+this Mac through `electron/sign-azure.cjs` and [jsign](https://ebourg.github.io/jsign/) (`brew install jsign`):
+
+```
+export POSIBLI_AZURE_SIGN_ENDPOINT=https://eus.codesigning.azure.net   # your account's region endpoint
+export POSIBLI_AZURE_SIGN_ACCOUNT=<trusted signing account name>
+export POSIBLI_AZURE_SIGN_PROFILE=<certificate profile name>
+# credentials: an app registration with the "Trusted Signing Certificate Profile Signer" role ...
+export AZURE_TENANT_ID=... AZURE_CLIENT_ID=... AZURE_CLIENT_SECRET=...
+# ... or, instead, a signed-in Azure CLI: brew install azure-cli && az login
+npm run desktop:dist
+```
+
+Every .exe is signed (both programs, the installer, its uninstaller). If signing fails, the build fails.
+A `.pfx` certificate also works instead: `POSIBLI_SIGN_CERT_FILE` + `POSIBLI_SIGN_CERT_PASSWORD`.
+
 ## Output
 
 | What | Path |
