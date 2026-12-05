@@ -14,10 +14,8 @@
 // Override with POSIBLI_APP_DIR (used by the smoke test against a fake server).
 //
 // Code signing (external dependency: the company certificate). One of:
-//   Azure Trusted Signing (preferred; see sign-azure.cjs for jsign and credentials):
-//     POSIBLI_AZURE_SIGN_ENDPOINT  the account's endpoint, e.g. https://eus.codesigning.azure.net
-//     POSIBLI_AZURE_SIGN_ACCOUNT   the Trusted Signing account name
-//     POSIBLI_AZURE_SIGN_PROFILE   the certificate profile name
+//   SSL.com eSigner cloud certificate (preferred; signs from macOS through jsign, see sign-esigner.cjs and
+//   ../SIGNING.md): POSIBLI_ESIGNER_USERNAME, _PASSWORD, _TOTP_SECRET, _CREDENTIAL_ID (+ _SANDBOX=1 to test)
 //   a certificate file:
 //     POSIBLI_SIGN_CERT_FILE      path to the .pfx / .p12 file
 //     POSIBLI_SIGN_CERT_PASSWORD  its password
@@ -31,19 +29,19 @@ const product = process.env.POSIBLI_PRODUCT === 'cashier' ? 'cashier' : 'suite';
 const isCashier = product === 'cashier';
 const appDir = path.resolve(root, process.env.POSIBLI_APP_DIR || (isCashier ? 'dist-cashier' : 'dist-desktop'));
 
-const AZURE_VARS = ['POSIBLI_AZURE_SIGN_ENDPOINT', 'POSIBLI_AZURE_SIGN_ACCOUNT', 'POSIBLI_AZURE_SIGN_PROFILE'];
-const azureSet = AZURE_VARS.filter((v) => process.env[v]);
-if (azureSet.length && azureSet.length < AZURE_VARS.length) {
-  console.error(`[desktop:sign] Azure Trusted Signing is half configured: set ${AZURE_VARS.filter((v) => !process.env[v]).join(', ')}. Refusing to build.`);
+const ESIGNER_VARS = ['POSIBLI_ESIGNER_USERNAME', 'POSIBLI_ESIGNER_PASSWORD', 'POSIBLI_ESIGNER_TOTP_SECRET', 'POSIBLI_ESIGNER_CREDENTIAL_ID'];
+const esignerSet = ESIGNER_VARS.filter((v) => process.env[v]);
+if (esignerSet.length && esignerSet.length < ESIGNER_VARS.length) {
+  console.error(`[desktop:sign] SSL.com eSigner is half configured: set ${ESIGNER_VARS.filter((v) => !process.env[v]).join(', ')}. Refusing to build.`);
   process.exit(1);
 }
-const useAzure = azureSet.length === AZURE_VARS.length;
-// signingHashAlgorithms: SHA-256 only (Trusted Signing does not do SHA-1), so each file is signed once.
-const signtoolOptions = useAzure ? { sign: path.join(__dirname, 'sign-azure.cjs'), signingHashAlgorithms: ['sha256'] } : undefined;
+const useEsigner = esignerSet.length === ESIGNER_VARS.length;
+// signingHashAlgorithms: SHA-256 only, so each file is signed once (every signing counts against the eSigner plan).
+const signtoolOptions = useEsigner ? { sign: path.join(__dirname, 'sign-esigner.cjs'), signingHashAlgorithms: ['sha256'] } : undefined;
 
 const certFile = process.env.POSIBLI_SIGN_CERT_FILE;
-if (useAzure) {
-  console.log(`[desktop:sign] signing with Azure Trusted Signing (${process.env.POSIBLI_AZURE_SIGN_ACCOUNT}/${process.env.POSIBLI_AZURE_SIGN_PROFILE})`);
+if (useEsigner) {
+  console.log(`[desktop:sign] signing with SSL.com eSigner${process.env.POSIBLI_ESIGNER_SANDBOX === '1' ? ' (SANDBOX: test certificate, not trusted by Windows)' : ''}`);
 } else if (certFile) {
   if (fs.existsSync(certFile)) {
     process.env.CSC_LINK = certFile;
@@ -56,7 +54,7 @@ if (useAzure) {
 } else if (process.env.CSC_LINK) {
   console.log('[desktop:sign] signing with the certificate from CSC_LINK');
 } else {
-  console.log('[desktop:sign] SKIPPED: no signing configured (set POSIBLI_AZURE_SIGN_* or POSIBLI_SIGN_CERT_FILE). The installer will be UNSIGNED.');
+  console.log('[desktop:sign] SKIPPED: no signing configured (set POSIBLI_ESIGNER_* or POSIBLI_SIGN_CERT_FILE). The installer will be UNSIGNED.');
 }
 
 module.exports = {

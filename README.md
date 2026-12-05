@@ -35,9 +35,10 @@ alone packages whatever is already in `dist-desktop/`.
 
 ## Code signing
 
-Unsigned builds work but make Windows SmartScreen warn "Unknown publisher". To sign with Azure Trusted
-Signing (from this Mac, no Windows needed), follow [SIGNING.md](SIGNING.md): Azure account setup, the
-`POSIBLI_AZURE_SIGN_*` settings, building, checking the signature and troubleshooting.
+Unsigned builds work but make Windows SmartScreen warn "Unknown publisher". To sign with an SSL.com
+eSigner cloud certificate (from this Mac, no Windows or USB token needed), follow [SIGNING.md](SIGNING.md):
+buying the certificate, the `POSIBLI_ESIGNER_*` settings, building, checking the signature and
+troubleshooting.
 
 ## Output
 

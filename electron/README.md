@@ -72,12 +72,14 @@ unpacked from the asar whole, because the add-on loads libvips DLLs from its own
 
 ### Signing (external dependency: the company certificate)
 
-Azure Trusted Signing (preferred; full setup in `../SIGNING.md`):
+SSL.com eSigner cloud certificate (preferred; signed through jsign by `sign-esigner.cjs`; setup in `../SIGNING.md`):
 
 | Variable | Meaning |
 |---|---|
-| `POSIBLI_AZURE_SIGN_ENDPOINT`, `_ACCOUNT`, `_PROFILE` | Account URI, account name, certificate profile. All three or none. |
-| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | App registration credentials; without them the Azure CLI login (`az login`) is used. |
+| `POSIBLI_ESIGNER_USERNAME`, `POSIBLI_ESIGNER_PASSWORD` | SSL.com account login. |
+| `POSIBLI_ESIGNER_TOTP_SECRET` | eSigner one-time-code secret (base64), from the certificate's eSigner QR code setup. |
+| `POSIBLI_ESIGNER_CREDENTIAL_ID` | The certificate's eSigner credential ID. All four or none. |
+| `POSIBLI_ESIGNER_SANDBOX` | `1` to use SSL.com's sandbox (test certificates, not trusted by Windows). |
 | `JSIGN_JAR` | Optional: jsign jar to run with `java` instead of `jsign` on PATH. |
 
 Certificate file:
