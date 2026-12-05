@@ -2,6 +2,8 @@
 
 Builds the Windows desktop installer, `Posibli-Setup-<version>.exe`, which installs two programs:
 **Posibli Back Office** (offline server + admin, tray) and **Posibli Cashier** (till window + receipt printer).
+Both run from one executable (`Posibli Back Office.exe`, the Cashier with `--cashier`), so the installer
+carries Electron/Chromium once (about 137 MB).
 
 This folder used to be `posibli-integration/desktop/`. It is not standalone: it bundles
 posibli-integration's server, client and Prisma schema into the desktop app. It expects these sibling
@@ -24,7 +26,7 @@ From this folder:
 
 ```
 npm run desktop:build:app   # SQLite data layer + dist-desktop/server.cjs + dist-desktop/public (admin + kiosk)
-npm run desktop:dist        # packs the Cashier, then the installer
+npm run desktop:dist        # shell + cashier + stage, then the installer
 npm run desktop:pack        # same, unpacked (no installer), for testing
 npm run desktop:smoke       # end-to-end test of dist-desktop/server.cjs (needs LICENSE_SIGNING_PRIVATE_KEY in posibli-integration/.env)
 npm test                    # unit tests (license, data, electron, cashier)
@@ -82,8 +84,8 @@ without `--allow-unsigned`.
 |---|---|
 | Installer | `electron/release/Posibli-Setup-<version>.exe` |
 | Back Office, unpacked | `electron/release/win-unpacked/Posibli Back Office.exe` |
-| Cashier, unpacked | `electron/release/cashier/win-unpacked/Posibli Cashier.exe` |
-| Staging (inputs to electron-builder) | `dist-desktop/`, `dist-cashier/` |
+| Cashier | same executable, started with `--cashier` |
+| Staging (input to electron-builder) | `dist-desktop/` |
 
 The installer version is posibli-integration's `package.json` version.
 
@@ -96,7 +98,7 @@ The installer version is posibli-integration's `package.json` version.
 | `license/` | License key, first-run setup and device seats. See `license/README.md`. |
 | `build/` | Server bundler (with the cloud-only cut list), client build, smoke test. |
 | `electron/` | Back Office shell, printer bridge, backups, packaging. See `electron/README.md`. |
-| `cashier/` | Cashier shell. |
+| `cashier/` | Cashier shell (built into `dist-desktop/cashier/`, started by `electron/entry.js` on `--cashier`). |
 
 Imports into posibli-integration are relative (`../../posibli-integration/server/...`). When a route module
 there is added, renamed or removed, update `server/compose-modules.ts` here.

@@ -1,8 +1,11 @@
 # Desktop shell and installer (sub-project C)
 
 One installer, two programs: **Posibli Back Office** (server + admin, tray; `electron/`) and **Posibli Cashier**
-(till window + receipt printer, connects to a back office; `cashier/`). The Cashier is packed first and copied
-into the installer as `<install folder>\Cashier`; `installer.nsh` gives it its own shortcuts and removes it on uninstall.
+(till window + receipt printer, connects to a back office; `cashier/`). Both run from one executable so Electron
+ships once: `entry.js` starts the Cashier when given `--cashier`. The Cashier sets its own userData
+(`%APPDATA%\Posibli Cashier`), browser profile, single-instance lock and taskbar id (`com.xybersoft.posibli.cashier`);
+`installer.nsh` gives it its own shortcuts (`"Posibli Back Office.exe" --cashier`) and removes them on uninstall.
+Only the `en-US` Chromium locale is shipped (`electronLanguages`).
 
 Electron main process, folded-in printer bridge, backups, and the NSIS installer for the Posibli desktop
 build. Design: `posibli-integration/docs/superpowers/specs/2026-12-04-desktop-build-design.md` (sections 2, 4.C, 5, 7, 8).
@@ -36,7 +39,7 @@ commands below from `builder/`; see `../README.md`.
 ```
 npm run desktop:build:shell   # bundle main + preload  -> dist-desktop/electron/{main.js,preload.js,assets/}
 npm run desktop:pack          # shell + stage + electron-builder --dir  -> electron/release/win-unpacked/
-npm run desktop:dist          # packs the Cashier, then ONE installer holding both programs -> electron/release/Posibli-Setup-<version>.exe
+npm run desktop:dist          # shell + cashier + stage, then ONE installer holding both programs -> electron/release/Posibli-Setup-<version>.exe
 ```
 
 `stage.mjs` writes `dist-desktop/package.json` and copies only the runtime `node_modules` into
@@ -116,11 +119,12 @@ the feed into `resources/app-update.yml`; the repository must be public). Only t
 - Back Office: checks 30 s after start and every 4 hours, downloads in the background, then asks "Restart and
   update" or "Later" (it serves other devices, so it never restarts unasked). "Later" installs when it is next
   quit. The tray shows the state and has "Check for updates..." / "Restart to update to X".
-- Cashier: a minute after start and every 6 hours it starts `..\Posibli Back Office.exe --check-updates`. A
+- Cashier: a minute after start and every 6 hours it starts its own executable with `--check-updates` (no `--cashier`). A
   running Back Office does the check itself (`second-instance`); otherwise that copy runs without a server,
   asks, installs or exits. So cashier-only PCs update too, without the Back Office open.
-- The update installs silently with one UAC prompt (per-machine install). `installer.nsh` closes a running
-  Cashier first (its files are locked otherwise) and reopens it afterwards as the signed-in user.
+- The update installs silently with one UAC prompt (per-machine install). electron-builder closes everything
+  running from the install folder; `installer.nsh` first asks a running Cashier to close, remembers it, and
+  reopens it afterwards as the signed-in user. It also removes the `Cashier\` folder of the earlier two-executable layout.
 - The first start of the new version takes the `pre-update` backup, then applies new database migrations.
 - A failed background check (no internet) is only logged; a manual one shows the error.
 
