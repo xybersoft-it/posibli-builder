@@ -1,0 +1,56 @@
+/* Light and dark share one set of variables, so a background and its text colour can never disagree.
+   The theme follows the system. */
+:root {
+  color-scheme: light;
+  --bg: #f4f5f7; --surface: #ffffff; --border: #dfe3e8; --field: #ffffff; --field-border: #aeb7c0;
+  --text: #1b1f24; --muted: #3c444d; --accent: #0f766e; --accent-text: #ffffff;
+  --err: #b42318; --info-bg: rgba(15,118,110,.10); --bad-bg: rgba(180,35,24,.12); --focus: #0f766e;
+  --shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.06);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #101315; --surface: #1b1f23; --border: #323940; --field: #101315; --field-border: #4a535c;
+    --text: #eef0f2; --muted: #c3cad1; --accent: #3bfeb7; --accent-text: #06231a;
+    --err: #ff9b92; --info-bg: rgba(59,254,183,.12); --bad-bg: rgba(255,155,146,.14); --focus: #3bfeb7;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+  display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+}
+.card {
+  width: 100%; max-width: 520px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 14px; padding: 28px; box-shadow: var(--shadow);
+}
+h1 { font-size: 20px; margin: 0 0 8px; }
+p { margin: 6px 0 16px; line-height: 1.5; color: var(--muted); }
+.small { font-size: 13px; margin-top: 18px; }
+label { display: block; font-size: 13px; margin: 14px 0 6px; font-weight: 600; }
+input {
+  display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--field-border); border-radius: 8px;
+  background: var(--field); color: var(--text); font: inherit; font-size: 16px;
+}
+input::placeholder { color: var(--muted); opacity: .7; }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button {
+  margin-top: 18px; padding: 11px 20px; min-height: 44px; border: 1px solid transparent; border-radius: 8px;
+  background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer;
+}
+button.secondary { background: transparent; color: var(--text); border-color: var(--field-border); }
+button:disabled { opacity: .55; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.err { color: var(--err); margin-top: 12px; min-height: 1.2em; font-size: 14px; }
+.notice { font-size: 14px; padding: 10px 12px; border-radius: 8px; background: var(--bad-bg); color: var(--text); margin: 8px 0 14px; }
+[hidden] { display: none !important; }
+@media (max-width: 480px) {
+  body { align-items: flex-start; padding: 12px; }
+  .card { padding: 20px 16px; }
+  button { width: 100%; }
+  .actions { flex-direction: column; }
+}
+@media (max-height: 560px) { body { align-items: flex-start; } }

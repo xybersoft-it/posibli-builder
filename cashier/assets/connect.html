@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+  <title>Posibli Cashier</title>
+  <link rel="stylesheet" href="connect.css">
+</head>
+<body>
+  <main class="card">
+    <h1>Posibli Cashier</h1>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <p id="lead">Looking for the Posibli Back Office on this PC...</p>
+
+    <section id="manual" hidden>
+      <p>The back office is the PC where Posibli Back Office is installed. If it is another PC in the shop, type its address.</p>
+      <label for="address">Back office address</label>
+      <input id="address" inputmode="url" autocomplete="off" spellcheck="false" placeholder="192.168.1.10">
+      <div class="actions">
+        <button id="connect" type="button">Connect</button>
+        <button id="search" type="button" class="secondary">Search this PC again</button>
+      </div>
+      <div id="error" class="err" role="alert"></div>
+      <p class="small">The address is shown in Posibli Back Office, in the tray menu under "Connect other devices".</p>
+    </section>
+  </main>
+  <script src="connect.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# build outputs
+data/generated/
+dist-desktop/
+dist-cashier/
+# electron/release/ and electron/test-support/.fake-app/ are ignored in electron/.gitignore
+
+.DS_Store

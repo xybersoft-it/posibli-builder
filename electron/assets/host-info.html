@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+  <title>Connect other devices</title>
+  <link rel="stylesheet" href="host-info.css">
+</head>
+<body>
+  <main>
+    <h1>Connect other devices</h1>
+    <p class="lead">On a tablet, phone or another computer on the same shop network, open this address in the browser. You can also scan the code.</p>
+    <p class="small">On a cashier PC, install <strong>Posibli Cashier</strong> and type this address when it asks.</p>
+    <div id="qr-box"><img id="qr" alt="QR code of the address" width="224" height="224" hidden></div>
+    <ul id="addresses"></ul>
+    <p id="none" hidden>This PC is not connected to a network. Connect it to the shop Wi-Fi or router, then reopen this window.</p>
+    <p class="small">Devices can only connect while Posibli is running on this PC (look for it in the system tray, near the clock).</p>
+    <section>
+      <button id="firewall" type="button">Allow other devices (Windows Firewall)</button>
+      <p id="firewall-result" class="small" role="status"></p>
+    </section>
+  </main>
+  <script src="host-info.js"></script>
+</body>
+</html>
