@@ -105,6 +105,24 @@ SmartScreen warns on every install). A `POSIBLI_SIGN_CERT_FILE` that points to a
 | `POSIBLI_SKIP_FIREWALL` | main process | Skip the first-run firewall question. |
 | `POSIBLI_SERVER_BUNDLE`, `POSIBLI_PUBLIC_DIR` | main process | Alternative server bundle / client directory. |
 | `POSIBLI_PRINTER_MOCK=1` | main process | Use the mock printer adapter. |
+| `POSIBLI_NO_UPDATES=1` | main process, Cashier | Never check for updates. |
+
+## Updates
+
+`updates.ts` uses electron-updater against the GitHub releases named in `publish.cjs` (electron-builder bakes
+the feed into `resources/app-update.yml`; the repository must be public). Only the Back Office runs it: it owns
+`app-update.yml` and `elevate.exe`, and its installer updates both programs.
+
+- Back Office: checks 30 s after start and every 4 hours, downloads in the background, then asks "Restart and
+  update" or "Later" (it serves other devices, so it never restarts unasked). "Later" installs when it is next
+  quit. The tray shows the state and has "Check for updates..." / "Restart to update to X".
+- Cashier: a minute after start and every 6 hours it starts `..\Posibli Back Office.exe --check-updates`. A
+  running Back Office does the check itself (`second-instance`); otherwise that copy runs without a server,
+  asks, installs or exits. So cashier-only PCs update too, without the Back Office open.
+- The update installs silently with one UAC prompt (per-machine install). `installer.nsh` closes a running
+  Cashier first (its files are locked otherwise) and reopens it afterwards as the signed-in user.
+- The first start of the new version takes the `pre-update` backup, then applies new database migrations.
+- A failed background check (no internet) is only logged; a manual one shows the error.
 
 ## Runtime behaviour
 
@@ -151,4 +169,6 @@ its server answered, but only the real bundle was packed and launched during dev
 - A clean-Windows-VM install test: install, enter a key, set the owner, make a sale, restart, confirm the sale
   survived; reach the host from a LAN device (spec section 8).
 - Real printer hardware (Bluetooth SPP, USB COM, USB spooler) has not been exercised from the packaged app.
-- No auto-update: the `pre-update` backup is taken on the first start of a new version.
+- Automatic updates (`updates.ts`) are unit-tested but the install itself (UAC prompt, silent NSIS run, the
+  Cashier being closed and reopened) needs a Windows test: install version N, release N+1, wait or use the tray's
+  "Check for updates...".

@@ -5,15 +5,18 @@
   "type": "module",
   "scripts": {
     "desktop:generate": "node data/gen/generate.mjs",
+    "desktop:check:migrations": "tsx data/gen/check-migrations.mjs",
+    "desktop:migration:new": "tsx data/gen/check-migrations.mjs --write",
     "desktop:build:server": "node build/build-server.mjs",
     "desktop:build:client": "node build/build-client.mjs",
-    "desktop:build:app": "npm run desktop:generate && npm run desktop:build:server && npm run desktop:build:client",
+    "desktop:build:app": "npm run desktop:generate && npm run desktop:check:migrations && npm run desktop:build:server && npm run desktop:build:client",
     "desktop:build:shell": "node electron/build-shell.mjs",
     "desktop:build:cashier": "node cashier/build-cashier.mjs && node electron/stage.mjs --profile cashier",
     "desktop:pack:cashier": "npm run desktop:build:cashier && node electron/dist.mjs cashier --dir",
     "desktop:pack": "npm run desktop:pack:cashier && npm run desktop:build:shell && node electron/stage.mjs && node electron/dist.mjs suite --dir",
     "desktop:dist": "npm run desktop:pack:cashier && npm run desktop:build:shell && node electron/stage.mjs && node electron/dist.mjs suite",
     "desktop:smoke": "node build/smoke.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "desktop:release": "node electron/release.mjs"
   }
 }

@@ -3,8 +3,10 @@
 // and also starts itself when run directly (`node dist-desktop/server.cjs`, used by smoke tests):
 //   DESKTOP_DATA_DIR=... PORT=5900 node dist-desktop/server.cjs
 import path from "node:path";
-import baselineSql from "../data/generated/baseline.sql";
-import postBaselineSql from "../data/generated/post-baseline.sql";
+// The frozen baseline, not data/generated/: an installed database never re-runs 000-baseline, so fresh
+// and upgraded installs must start from the same SQL and reach the current schema through migrations.
+import baselineSql from "../data/shipped/000-baseline.sql";
+const postBaselineSql = ""; // included in the frozen file
 import { createDesktopServer as create, type DesktopRuntime, type DesktopServerOptions } from "./index";
 import { DESKTOP_MIGRATIONS } from "../data/migrations";
 
