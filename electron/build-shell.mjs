@@ -4,6 +4,7 @@
 //   <out>/electron/main.js       main process (CommonJS)
 //   <out>/electron/preload.js    sandboxed preload (single file)
 //   <out>/electron/assets/       icon.png, host-info.html/.css/.js
+//   <out>/entry.js               picks Back Office or Cashier (--cashier); the Cashier is cashier/build-cashier.mjs
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,4 +28,6 @@ await build({ ...common, entryPoints: [path.join(here, 'main.ts')], outfile: pat
 await build({ ...common, entryPoints: [path.join(here, 'preload.ts')], outfile: path.join(outDir, 'preload.js'), external: ['electron'] });
 
 fs.cpSync(path.join(here, 'assets'), path.join(outDir, 'assets'), { recursive: true });
+// The entry that picks Back Office or Cashier (package.json "main", written by stage.mjs).
+fs.copyFileSync(path.join(here, 'entry.js'), path.join(outRoot, 'entry.js'));
 console.log(`shell built into ${path.relative(root, outDir)}`);

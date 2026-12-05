@@ -1,17 +1,14 @@
-// electron-builder configuration. ONE installer (Posibli-Setup-<version>.exe) installs TWO programs:
-//   Posibli Back Office  server + admin + the cashier web app; runs in the tray (the installer's own app)
-//   Posibli Cashier      till window + receipt printer; connects to a back office (a second app, packed into
-//                        the installer as <install folder>\Cashier and given its own shortcuts by installer.nsh)
-// Each has its own executable, icon, shortcuts, data folder and process name.
+// electron-builder configuration. ONE installer (Posibli-Setup-<version>.exe) installs TWO programs that share
+// one executable, and so one copy of Electron/Chromium (electron/entry.js picks the program):
+//   Posibli Back Office  "Posibli Back Office.exe"            server + admin + the cashier web app; tray
+//   Posibli Cashier      "Posibli Back Office.exe" --cashier  till window + receipt printer; connects to a back office
+// Each has its own shortcuts (the Cashier's come from installer.nsh), data folder and taskbar group.
 //
-//   desktop:pack  -> both programs unpacked (for smoke tests)
-//   desktop:dist  -> the single NSIS installer
+//   desktop:pack  -> unpacked (for smoke tests)
+//   desktop:dist  -> the NSIS installer
 //
-// Build order (see the npm scripts): the Cashier is packed first (POSIBLI_PRODUCT=cashier, --dir, into
-// release/cashier/win-unpacked); the installer build then copies that folder in.
-// App directories (prepared by other steps): back office dist-desktop/ (server.cjs, public/, electron/,
-// package.json, node_modules); cashier dist-cashier/ (cashier/, package.json, node_modules).
-// Override with POSIBLI_APP_DIR (used by the smoke test against a fake server).
+// App directory (prepared by other steps): dist-desktop/ (server.cjs, public/, entry.js, electron/, cashier/,
+// package.json, node_modules). Override with POSIBLI_APP_DIR (used by the smoke test against a fake server).
 //
 // Code signing (external dependency: the company certificate). One of:
 //   SSL.com eSigner cloud certificate (preferred; signs from macOS through jsign, see sign-esigner.cjs and
@@ -25,9 +22,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 
 const root = path.resolve(__dirname, '..');
-const product = process.env.POSIBLI_PRODUCT === 'cashier' ? 'cashier' : 'suite';
-const isCashier = product === 'cashier';
-const appDir = path.resolve(root, process.env.POSIBLI_APP_DIR || (isCashier ? 'dist-cashier' : 'dist-desktop'));
+const appDir = path.resolve(root, process.env.POSIBLI_APP_DIR || 'dist-desktop');
 
 const ESIGNER_VARS = ['POSIBLI_ESIGNER_USERNAME', 'POSIBLI_ESIGNER_PASSWORD', 'POSIBLI_ESIGNER_TOTP_SECRET', 'POSIBLI_ESIGNER_CREDENTIAL_ID'];
 const esignerSet = ESIGNER_VARS.filter((v) => process.env[v]);
@@ -59,14 +54,15 @@ if (useEsigner) {
 
 module.exports = {
   // The installer keeps the appId of the earlier all-in-one build, so installing it upgrades that install.
-  appId: isCashier ? 'com.xybersoft.posibli.cashier' : 'com.xybersoft.posibli.desktop',
+  appId: 'com.xybersoft.posibli.desktop',
   // The installed suite is "Posibli" (install folder, Add/Remove Programs); the programs inside are named below.
-  productName: isCashier ? 'Posibli Cashier' : 'Posibli',
-  ...(isCashier ? {} : { executableName: 'Posibli Back Office' }),
+  productName: 'Posibli',
+  // Kept from the two-executable layout: installed shortcuts and the updater relaunch this name.
+  executableName: 'Posibli Back Office',
   copyright: 'Xybersoft',
   directories: {
     app: appDir,
-    output: isCashier ? path.join(__dirname, 'release', 'cashier') : path.join(__dirname, 'release'),
+    output: path.join(__dirname, 'release'),
     buildResources: path.join(__dirname, 'assets'),
   },
   files: ['**/*', '!**/*.map', '!**/*.md', '!**/test/**', '!**/tests/**'],
@@ -80,11 +76,12 @@ module.exports = {
   nodeGypRebuild: false,
   buildDependenciesFromSource: false,
   compression: 'normal',
-  // The second program: the packed Cashier app, copied beside the back office as <install folder>\Cashier.
-  ...(isCashier ? {} : { extraFiles: [{ from: path.join(__dirname, 'release', 'cashier', 'win-unpacked'), to: 'Cashier' }] }),
-  // Update feed (electron/updates.ts). Only the installer's app carries it: one installer updates both programs.
-  // Building never uploads (dist.mjs passes --publish never); `npm run desktop:release` does.
-  ...(isCashier ? {} : { publish: [require('./publish.cjs')] }),
+  // Chromium's own UI strings (context menus, built-in dialogs) in English only: the app's UI is its own, and
+  // the ~55 other locale packs were about 45 MB unpacked. A missing locale falls back to en-US.
+  electronLanguages: ['en-US'],
+  // Update feed (electron/updates.ts). Building never uploads (dist.mjs passes --publish never);
+  // `npm run desktop:release` does.
+  publish: [require('./publish.cjs')],
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: path.join(__dirname, 'assets', 'icon.png'),
@@ -102,7 +99,7 @@ module.exports = {
     allowElevation: true,
     createStartMenuShortcut: true,
     createDesktopShortcut: true,
-    shortcutName: isCashier ? 'Posibli Cashier' : 'Posibli Back Office', // the Cashier's shortcuts: installer.nsh
+    shortcutName: 'Posibli Back Office', // the Cashier's shortcuts: installer.nsh
     runAfterFinish: true,
     deleteAppDataOnUninstall: false,
     artifactName: 'Posibli-Setup-${version}.${ext}',

@@ -6,7 +6,8 @@
 // and electron-builder would pack every production dependency of it. server.cjs is already bundled, so the
 // installer only needs the packages that are `external` in the bundles (see RUNTIME_PACKAGES).
 //
-// Expected in the app dir before this runs: server.cjs, public/ (built by build), electron/ (build-shell.mjs).
+// Expected in the app dir before this runs: server.cjs, public/ (built by build), electron/ + entry.js
+// (build-shell.mjs), cashier/ (cashier/build-cashier.mjs). One app holds both programs (see electron/entry.js).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { builtinModules } from 'node:module';
@@ -18,16 +19,11 @@ const root = path.resolve(here, '..');
 // The app being packaged: its package.json gives the installer's version.
 const appRoot = path.resolve(root, '..', 'posibli-integration');
 const argIdx = process.argv.indexOf('--app-dir');
-// Two programs are staged by this one script: the back office (default) and the cashier (--profile cashier).
-const profIdx = process.argv.indexOf('--profile');
-const profile = profIdx > -1 ? process.argv[profIdx + 1] : 'backoffice';
-if (!['backoffice', 'cashier'].includes(profile)) throw new Error(`unknown profile ${profile}`);
-const isCashier = profile === 'cashier';
-const appDir = path.resolve(root, argIdx > -1 ? process.argv[argIdx + 1] : process.env.POSIBLI_APP_DIR || (isCashier ? 'dist-cashier' : 'dist-desktop'));
+const appDir = path.resolve(root, argIdx > -1 ? process.argv[argIdx + 1] : process.env.POSIBLI_APP_DIR || 'dist-desktop');
 
 // Packages the shell itself loads (left external by build-shell.mjs).
-// The back office keeps its data in SQLite; the cashier only talks to a printer.
-const SHELL_PACKAGES = isCashier ? ['serialport'] : ['better-sqlite3', 'serialport'];
+// The back office keeps its data in SQLite; the cashier (same app) talks to a printer.
+const SHELL_PACKAGES = ['better-sqlite3', 'serialport'];
 // Optional/legacy requires that the server bundle guards with try/catch or that never apply on Windows.
 const NEVER_SHIP = new Set(['electron', 'pg-native', 'encoding', 'bufferutil', 'utf-8-validate', 'puppeteer', 'puppeteer-core']);
 
@@ -53,20 +49,19 @@ function fail(message) {
   process.exit(1);
 }
 
-const mainEntry = isCashier ? 'cashier' : 'electron';
-for (const required of isCashier ? ['cashier/main.js', 'cashier/preload.js'] : ['server.cjs', 'electron/main.js', 'electron/preload.js']) {
+for (const required of ['server.cjs', 'entry.js', 'electron/main.js', 'electron/preload.js', 'cashier/main.js', 'cashier/preload.js']) {
   if (!fs.existsSync(path.join(appDir, required))) {
-    fail(`${path.relative(root, path.join(appDir, required))} is missing. Build the server bundle (node build/build-server.mjs) and the shell (npm run desktop:build:shell) first.`);
+    fail(`${path.relative(root, path.join(appDir, required))} is missing. Build the server bundle (npm run desktop:build:app), the shell (npm run desktop:build:shell) and the cashier (npm run desktop:build:cashier) first.`);
   }
 }
-if (!isCashier && !fs.existsSync(path.join(appDir, 'public'))) {
+if (!fs.existsSync(path.join(appDir, 'public'))) {
   console.warn('[desktop:stage] warning: no public/ directory next to server.cjs; the app will serve the API only.');
 }
 
 const RUNTIME_PACKAGES = [
   ...new Set([
     ...SHELL_PACKAGES,
-    ...(isCashier ? [] : externalsOf(path.join(appDir, 'server.cjs'))),
+    ...externalsOf(path.join(appDir, 'server.cjs')),
     ...(process.env.POSIBLI_EXTRA_RUNTIME_PACKAGES?.split(',').filter(Boolean) ?? []),
   ]),
 ];
@@ -161,16 +156,14 @@ fs.writeFileSync(
   path.join(appDir, 'package.json'),
   JSON.stringify(
     {
-      name: isCashier ? 'posibli-cashier' : 'posibli-back-office',
-      productName: isCashier ? 'Posibli Cashier' : 'Posibli Back Office',
+      name: 'posibli-back-office',
+      productName: 'Posibli Back Office',
       version: rootPkg.version,
-      description: isCashier
-        ? 'Posibli cashier: the till window and receipt printer for this PC.'
-        : 'Posibli back office: point of sale and inventory management, running offline on this PC.',
+      description: 'Posibli back office and cashier: point of sale and inventory management, running offline on this PC.',
       author: 'Xybersoft',
       license: 'UNLICENSED',
       private: true,
-      main: `${mainEntry}/main.js`,
+      main: 'entry.js',
       dependencies,
     },
     null,
@@ -180,7 +173,7 @@ fs.writeFileSync(
 
 // Only the Windows x64 binary is shipped; make sure it is actually there.
 const sqliteBinary = path.join(outModules, 'better-sqlite3', 'prebuilds', 'win32-x64.node');
-if (!isCashier && !fs.existsSync(sqliteBinary)) {
+if (!fs.existsSync(sqliteBinary)) {
   fail('better-sqlite3 has no win32-x64 prebuilt binary in this install, and the desktop build does not compile native code.');
 }
 if (needed.has('sharp') && !needed.has(`@img/sharp-${TARGET.os}-${TARGET.cpu}`)) {

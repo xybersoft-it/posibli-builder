@@ -1,7 +1,7 @@
 // Automatic updates from the GitHub releases of posibli-builder (feed: electron/publish.cjs, baked into
 // resources/app-update.yml by electron-builder). Only the Back Office runs the updater: it owns the installer's
 // app-update.yml and elevate.exe, and one installer updates both programs. The Cashier asks the Back Office on
-// its own PC to check by starting it with --check-updates (see cashier/main.ts).
+// its own PC to check by starting the shared executable with --check-updates (see cashier/main.ts).
 //
 // Two modes:
 //   full        the running Back Office: checks on start and every few hours, downloads in the background,

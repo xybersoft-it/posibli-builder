@@ -16,8 +16,17 @@ const ASSETS_DIR = path.join(__dirname, 'assets');
 const CONNECT_FILE = path.join(ASSETS_DIR, 'connect.html');
 const CONNECT_URL = pathToFileURL(CONNECT_FILE).href;
 
+// This runs inside the Back Office's executable (started with --cashier, see electron/entry.js), whose
+// productName already decided userData (%APPDATA%\Posibli). Point it, and the browser profile, at the
+// Cashier's own folder before anything uses them: the two must not share a Chromium profile, and the
+// single-instance lock below is per userData, so the Cashier and the Back Office each get their own.
 app.setName('Posibli Cashier');
-if (process.env.POSIBLI_USER_DATA_DIR) app.setPath('userData', process.env.POSIBLI_USER_DATA_DIR);
+app.setAppUserModelId('com.xybersoft.posibli.cashier'); // its own taskbar group; installer.nsh tags the shortcut
+{
+  const own = process.env.POSIBLI_USER_DATA_DIR || path.join(app.getPath('appData'), 'Posibli Cashier');
+  app.setPath('userData', own);
+  app.setPath('sessionData', own);
+}
 
 let win: BrowserWindow | null = null;
 let settings: SettingsFile;
@@ -138,15 +147,15 @@ function registerConnectIpc(): void {
   );
 }
 
-// Updates: the installer that updates this program is the Back Office's, installed beside it
-// (<install folder>\Posibli Back Office.exe, this program in <install folder>\Cashier). Starting it with
-// --check-updates checks, asks and installs without starting its server; if it is already running it does the
-// check itself. Either way this window is closed by the installer and reopened afterwards (installer.nsh).
+// Updates are the Back Office's job (it owns app-update.yml and elevate.exe). This program runs from the same
+// executable, so starting it without --cashier and with --check-updates checks, asks and installs without
+// starting a server; if the Back Office is already running it does the check itself. Either way this window
+// is closed by the installer and reopened afterwards (installer.nsh).
 const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 function askBackOfficeToCheckForUpdates(): void {
   if (!app.isPackaged || process.platform !== 'win32' || process.env.POSIBLI_NO_UPDATES === '1') return;
-  const exe = path.join(path.dirname(process.execPath), '..', 'Posibli Back Office.exe');
-  if (!fs.existsSync(exe)) return log(`no back office beside this program (${exe}); updates are not checked`);
+  const exe = process.execPath;
+  if (!fs.existsSync(exe)) return log(`executable not found (${exe}); updates are not checked`);
   try {
     const child = spawn(exe, ['--check-updates'], { detached: true, stdio: 'ignore', windowsHide: true });
     child.on('error', (err) => log(`update check could not start: ${err.message}`));
