@@ -77,6 +77,14 @@ export async function createDesktopServer(opts: DesktopServerOptions): Promise<{
   // permissions, so an update that changes a built-in role reaches installed copies at their next start.
   const { seedSystemRoles } = await import("../../posibli-integration/server/core/migrate");
   await seedSystemRoles();
+  // The Business Category list (Account page picker). Only a super admin can add entries and the desktop has none,
+  // so seed the starter set here; idempotent upsert by name.
+  try {
+    const { seedBusinessCategories } = await import("../../posibli-integration/server/organization/business-categories");
+    await seedBusinessCategories();
+  } catch (e) {
+    console.error("[desktop] could not seed business categories:", (e as Error)?.message ?? e);
+  }
 
   app.get("/api/health", async (_req, res) => {
     const services = await getDatabaseHealth(loadAppConfig());
