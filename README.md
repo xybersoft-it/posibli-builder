@@ -13,8 +13,12 @@ folders:
 posibli/
   builder/               this repo
   posibli-integration/   required: server/, shared/, client/, prisma/schema.prisma, package.json (version), node_modules
-  posibli-kiosk/         optional: the cashier web app served at /kiosk/ (skipped with a warning if missing)
+  posibli-kiosk/         required: client/ is the cashier web app served at /kiosk/
 ```
+
+The cashier is built with same-origin API settings pinned in `build/build-client.mjs`, whatever
+posibli-kiosk's own `.env` says (that file is for the web kiosk and local dev). The build fails if one of
+that `.env`'s API addresses or the dev backend address ends up in the bundle.
 
 `node_modules` is a committed symlink to `../posibli-integration/node_modules`, so every package
 (electron, electron-builder, esbuild, vitest, serialport, better-sqlite3, ...) is declared and installed
