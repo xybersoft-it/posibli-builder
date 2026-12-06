@@ -25,7 +25,9 @@ const appDir = path.resolve(root, argIdx > -1 ? process.argv[argIdx + 1] : proce
 // The back office keeps its data in SQLite; the cashier (same app) talks to a printer.
 const SHELL_PACKAGES = ['better-sqlite3', 'serialport'];
 // Optional/legacy requires that the server bundle guards with try/catch or that never apply on Windows.
-const NEVER_SHIP = new Set(['electron', 'pg-native', 'encoding', 'bufferutil', 'utf-8-validate', 'puppeteer', 'puppeteer-core']);
+// Optional requires inside try/catch, or packages the app never loads. @valkey/valkey-glide: BullMQ (pulled in by
+// the scheduled jobs' modules) uses it only when installed; the desktop never connects to Redis or Valkey.
+const NEVER_SHIP = new Set(['electron', 'pg-native', 'encoding', 'bufferutil', 'utf-8-validate', 'puppeteer', 'puppeteer-core', '@valkey/valkey-glide']);
 
 const rootNodeModules = path.join(root, 'node_modules');
 
