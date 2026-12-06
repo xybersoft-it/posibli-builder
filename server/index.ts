@@ -53,6 +53,7 @@ export async function createDesktopServer(opts: DesktopServerOptions): Promise<{
     LOYALTY_SERVICE_URL: `http://127.0.0.1:${opts.port}`,
     PORT: String(opts.port),
     UPLOADS_DIR: path.join(opts.dataDir, "uploads"),
+    GUEST_FOLIOS_ENABLED: "false", // cut from the desktop: no 1110 account or POS_SALE_FOLIO rule in the chart
   });
 
   const runtime: DesktopRuntime = { dataDir: opts.dataDir, port: opts.port, dbFile: db.file };
@@ -71,6 +72,19 @@ export async function createDesktopServer(opts: DesktopServerOptions): Promise<{
   app.use(createRequestLogger("desktop", (m: string) => log(m)));
 
   await initializeDatabases();
+  // Built-in roles (Owner, Manager, Cashier, ...: owner_id null). The cloud seeds them on every boot through
+  // runMigrations() in server/index.ts, which this entry doesn't run. Idempotent, and it refreshes their
+  // permissions, so an update that changes a built-in role reaches installed copies at their next start.
+  const { seedSystemRoles } = await import("../../posibli-integration/server/core/migrate");
+  await seedSystemRoles();
+  // The Business Category list (Account page picker). Only a super admin can add entries and the desktop has none,
+  // so seed the starter set here; idempotent upsert by name.
+  try {
+    const { seedBusinessCategories } = await import("../../posibli-integration/server/organization/business-categories");
+    await seedBusinessCategories();
+  } catch (e) {
+    console.error("[desktop] could not seed business categories:", (e as Error)?.message ?? e);
+  }
 
   app.get("/api/health", async (_req, res) => {
     const services = await getDatabaseHealth(loadAppConfig());

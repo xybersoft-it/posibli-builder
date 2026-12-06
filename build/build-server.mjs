@@ -20,9 +20,15 @@ const STUBS = {
   "server/integrations/marketplaces/routes": `export const registerMarketplaceRoutes = () => {};`,
   "server/services/sandbox-reset": `const no = async () => { throw new Error("Demo accounts are not available in the desktop build"); }; export const resetSandbox = no; export const seedDemoTenant = no; export const startSandboxResetJob = () => {};`,
   "server/platform/routes-scheduled-jobs": `export const registerScheduledJobRoutes = () => {};`,
+  // Guest folios: opened by a booking system, which the desktop never has (posibli-integration docs/GUEST_FOLIOS.md).
+  "server/guest-folios/routes-guest-folios": `export const registerGuestFolioRoutes = () => {};`,
+};
+// Cut modules whose stand-in needs real code (it throws the kept code's own error class), kept as files here.
+const STUB_FILES = {
+  "server/guest-folios/guest-folios": at("server/stubs/guest-folios.ts"),
 };
 // Anything matching this in the final bundle's inputs is a build failure.
-const CUT = /server\/(partners\/|licensing\/|payments\/|integrations\/marketplaces\/|platform\/(routes-kiosk-themes-admin|routes-platform-audit-logs|routes-store-unlink)|services\/(tenant-reset|sandbox-reset|tenant-reset-manifest))/;
+const CUT = /server\/(partners\/|licensing\/|payments\/|guest-folios\/|integrations\/marketplaces\/|platform\/(routes-kiosk-themes-admin|routes-platform-audit-logs|routes-store-unlink)|services\/(tenant-reset|sandbox-reset|tenant-reset-manifest))/;
 
 const dataAlias = {
   mongoose: at("data/shim/mongoose.ts"),
@@ -35,7 +41,9 @@ const plugin = {
   setup(b) {
     b.onResolve({ filter: /^(mongoose|@prisma\/client|@prisma\/adapter-pg)$/ }, (a) => ({ path: dataAlias[a.path] }));
     b.onResolve({ filter: /^\.{1,2}\// }, (a) => {
-      const full = norm(path.resolve(a.resolveDir, a.path));
+      const full = norm(path.resolve(a.resolveDir, a.path)).replace(/\.(ts|js)$/, "");
+      const fileKey = Object.keys(STUB_FILES).find((k) => full.endsWith("/" + k));
+      if (fileKey) return { path: STUB_FILES[fileKey] };
       const key = Object.keys(STUBS).find((k) => full.endsWith("/" + k));
       return key ? { path: key, namespace: "desktop-stub" } : undefined;
     });

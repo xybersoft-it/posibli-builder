@@ -9,6 +9,21 @@ import {
 import { createSqliteLicenseStore } from "../data/license-store";
 import setupHtml from "./ui/setup.html";
 
+// One store named after the business, if the tenant has no location at all (archived ones count). Cloud stores
+// come from the Loyverse sync, which the desktop doesn't have; without one the Cashier refuses payment ("No stores
+// are set up for sales yet"). With a single store the Cashier picks it without asking. Never fatal: the owner can
+// still add one under Locations.
+async function ensureDefaultStore(tenantId: string, name: string): Promise<void> {
+  try {
+    const to = await import("../../posibli-integration/server/inventory/transfer-orders");
+    if ((await to.listStoresForTenant(tenantId)).length > 0) return;
+    await to.createStoreForTenant(tenantId, name.trim() || "Main Store", null);
+    console.log(`[desktop] created the default store "${name}"`);
+  } catch (e) {
+    console.error("[desktop] could not create the default store:", (e as Error)?.message ?? e);
+  }
+}
+
 export async function mountLicense(app: Express, opts: { dataDir: string; dbFile: string }): Promise<LicenseRuntime> {
   const store = createSqliteLicenseStore(opts.dbFile);
   const runtime = createLicenseRuntime({
@@ -19,9 +34,13 @@ export async function mountLicense(app: Express, opts: { dataDir: string; dbFile
       // The local tenant: same id as the key's `tid`, so a key for another store is refused later.
       const { provisionTenantForOwner } = await import("../../posibli-integration/server/services/tenant-provisioning");
       await provisionTenantForOwner(tenantId, name);
+      await ensureDefaultStore(tenantId, name);
     },
   });
   await runtime.start();
+  // Installs set up before the default store existed (1.6.0) get theirs at the next start.
+  const tenant = runtime.status().tenant;
+  if (tenant) await ensureDefaultStore(tenant.id, tenant.name);
 
   let ownerKnown = false;
   const hasOwner = async () => {
