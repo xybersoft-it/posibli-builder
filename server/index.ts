@@ -54,6 +54,8 @@ export async function createDesktopServer(opts: DesktopServerOptions): Promise<{
     PORT: String(opts.port),
     UPLOADS_DIR: path.join(opts.dataDir, "uploads"),
     GUEST_FOLIOS_ENABLED: "false", // cut from the desktop: no 1110 account or POS_SALE_FOLIO rule in the chart
+    // Cut from the bundle (build/build-server.mjs), so their Settings tabs, pages and permissions are hidden.
+    UNAVAILABLE_FEATURES: "online_payments,marketplaces",
   });
 
   const runtime: DesktopRuntime = { dataDir: opts.dataDir, port: opts.port, dbFile: db.file };
