@@ -105,6 +105,11 @@ export async function createDesktopServer(opts: DesktopServerOptions): Promise<{
   modules[0](app);
   modules[1](app);
 
+  // Settings › Scheduled Jobs: an in-process tick instead of the cloud's Redis queues, for the jobs that work offline.
+  const { DESKTOP_JOBS, startDesktopScheduledJobs } = await import("./scheduled-jobs");
+  process.env.SCHEDULED_JOBS_AVAILABLE = DESKTOP_JOBS.map((j) => j.jobKey).join(",");
+  const stopScheduledJobs = startDesktopScheduledJobs(log);
+
   if (opts.publicDir && fs.existsSync(path.join(opts.publicDir, "index.html"))) {
     app.use(express.static(opts.publicDir));
     // The cashier (kiosk) app is built with base "/kiosk/" and lives beside the admin client.
@@ -131,6 +136,7 @@ export async function createDesktopServer(opts: DesktopServerOptions): Promise<{
   return {
     runtime,
     async close() {
+      stopScheduledJobs();
       await new Promise<void>((r) => httpServer.close(() => r()));
       await shutdownDatabases();
       db.close();

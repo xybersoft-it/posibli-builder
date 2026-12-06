@@ -19,7 +19,13 @@ const STUBS = {
   "server/partners/routes-partner-management": `export const registerPartnerManagementRoutes = () => {}; export const managedSubscriptionFor = async () => null;`,
   "server/integrations/marketplaces/routes": `export const registerMarketplaceRoutes = () => {};`,
   "server/services/sandbox-reset": `const no = async () => { throw new Error("Demo accounts are not available in the desktop build"); }; export const resetSandbox = no; export const seedDemoTenant = no; export const startSandboxResetJob = () => {};`,
-  "server/platform/routes-scheduled-jobs": `export const registerScheduledJobRoutes = () => {};`,
+  // Settings › Scheduled Jobs imports every job, including these cut ones. The page doesn't offer them on the desktop
+  // (SCHEDULED_JOBS_AVAILABLE, server/scheduled-jobs.ts), so they only need to bundle.
+  "server/payments/reconcile-job": `export const JOB_KEY = "online-payments-reconcile"; export const DEFAULT_PATTERN = "*/2 * * * *";`,
+  "server/payments/reconcile": `export const runOnlinePaymentsReconcileForOwner = async () => { throw new Error("Online payments are not available in the desktop build"); };`,
+  "server/integrations/marketplaces/registry": `export const ownersUsingMarketplaces = async () => new Set(); export const ownersWithAnyMarketplace = async () => new Set();`,
+  "server/integrations/marketplaces/sync-job": `export const JOB_KEY = "marketplace-stock-sync"; export const DEFAULT_PATTERN = "*/5 * * * *"; export const runMarketplaceStockSyncForOwner = async () => { throw new Error("Marketplaces are not available in the desktop build"); };`,
+  "server/integrations/marketplaces/token-refresh-job": `export const JOB_KEY = "marketplace-token-refresh"; export const DEFAULT_PATTERN = "0 */6 * * *"; export const runMarketplaceTokenRefreshForOwner = async () => { throw new Error("Marketplaces are not available in the desktop build"); };`,
   // Guest folios: opened by a booking system, which the desktop never has (posibli-integration docs/GUEST_FOLIOS.md).
   "server/guest-folios/routes-guest-folios": `export const registerGuestFolioRoutes = () => {};`,
 };
