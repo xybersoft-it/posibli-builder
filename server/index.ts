@@ -53,6 +53,7 @@ export async function createDesktopServer(opts: DesktopServerOptions): Promise<{
     LOYALTY_SERVICE_URL: `http://127.0.0.1:${opts.port}`,
     PORT: String(opts.port),
     UPLOADS_DIR: path.join(opts.dataDir, "uploads"),
+    GUEST_FOLIOS_ENABLED: "false", // cut from the desktop: no 1110 account or POS_SALE_FOLIO rule in the chart
   });
 
   const runtime: DesktopRuntime = { dataDir: opts.dataDir, port: opts.port, dbFile: db.file };

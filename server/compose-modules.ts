@@ -29,7 +29,6 @@ import { registerArIntegrationClientRoutes } from "../../posibli-integration/ser
 import { registerArWebhookRoutes } from "../../posibli-integration/server/accounts-receivable/routes-ar-webhooks";
 import { registerArSettingsRoutes } from "../../posibli-integration/server/accounts-receivable/routes-ar-settings";
 import { registerArInvoiceTemplateRoutes } from "../../posibli-integration/server/accounts-receivable/routes-ar-invoice-templates";
-import { registerGuestFolioRoutes } from "../../posibli-integration/server/guest-folios/routes-guest-folios";
 import { registerProcurementRoutes } from "../../posibli-integration/server/procurement/routes-procurement";
 import { registerRequisitionRoutes } from "../../posibli-integration/server/procurement/routes-requisitions";
 import { registerRfqRoutes } from "../../posibli-integration/server/procurement/routes-rfqs";
@@ -64,7 +63,8 @@ export function registerKeptModules(app: Express) {
   // invoicing / accounts receivable (online payments are cut)
   registerArInvoiceRoutes(app); registerArCreditNoteRoutes(app); registerArCustomerCreditRoutes(app);
   registerArRefundRoutes(app); registerArIntegrationClientRoutes(app); registerArWebhookRoutes(app);
-  registerArSettingsRoutes(app); registerArInvoiceTemplateRoutes(app); registerGuestFolioRoutes(app);
+  registerArSettingsRoutes(app); registerArInvoiceTemplateRoutes(app);
+  // Guest folios are cut from the desktop (build/build-server.mjs): no booking system can open one here.
   // procurement
   registerProcurementRoutes(app); registerRequisitionRoutes(app); registerRfqRoutes(app); registerQuotationRoutes(app);
   registerSupplierInvoiceRoutes(app); registerThreeWayMatchRoutes(app); registerBudgetRoutes(app);
