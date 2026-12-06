@@ -71,6 +71,11 @@ export async function createDesktopServer(opts: DesktopServerOptions): Promise<{
   app.use(createRequestLogger("desktop", (m: string) => log(m)));
 
   await initializeDatabases();
+  // Built-in roles (Owner, Manager, Cashier, ...: owner_id null). The cloud seeds them on every boot through
+  // runMigrations() in server/index.ts, which this entry doesn't run. Idempotent, and it refreshes their
+  // permissions, so an update that changes a built-in role reaches installed copies at their next start.
+  const { seedSystemRoles } = await import("../../posibli-integration/server/core/migrate");
+  await seedSystemRoles();
 
   app.get("/api/health", async (_req, res) => {
     const services = await getDatabaseHealth(loadAppConfig());
