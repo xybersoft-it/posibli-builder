@@ -4,32 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Posibli setup</title>
+<title>POSIBLI + Inventonet setup</title>
 <style>
   /* Every colour comes from a variable, so light and dark can never disagree about a background and a text colour.
-     The theme is the system one unless the person picks one with the button (kept in this browser). */
+     The theme follows the system setting. */
   :root {
     color-scheme: light;
-    --bg: #f4f5f7; --surface: #ffffff; --border: #dfe3e8; --field: #ffffff; --field-border: #aeb7c0;
-    --text: #1b1f24; --muted: #3c444d; --accent: #0f766e; --accent-text: #ffffff; --accent-disabled: #5b6670;
-    --ok: #067647; --err: #b42318; --info-bg: rgba(15,118,110,.10); --bad-bg: rgba(180,35,24,.12); --focus: #0f766e;
-    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.06);
+    --bg: #eef1f4; --surface: #ffffff; --surface-2: #f7f9fa; --border: #dfe3e8; --field: #ffffff; --field-border: #aeb7c0;
+    --text: #1b1f24; --muted: #4a535c; --accent: #0f766e; --accent-hover: #0b5f58; --accent-text: #ffffff;
+    --accent-soft: rgba(15,118,110,.10); --accent-disabled: #5b6670;
+    --ok: #067647; --err: #b42318; --info-bg: rgba(15,118,110,.08); --info-edge: #0f766e;
+    --bad-bg: rgba(180,35,24,.08); --bad-edge: #b42318; --focus: #0f766e;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 12px 32px rgba(16,24,40,.08);
     font-family: system-ui, "Segoe UI", sans-serif;
   }
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-    --bg: #101315; --surface: #1b1f23; --border: #323940; --field: #101315; --field-border: #4a535c;
-    --text: #eef0f2; --muted: #c3cad1; --accent: #3bfeb7; --accent-text: #06231a; --accent-disabled: #4a535c;
-    --ok: #6ee7a8; --err: #ff9b92; --info-bg: rgba(59,254,183,.12); --bad-bg: rgba(255,155,146,.14); --focus: #3bfeb7;
-    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
-  }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
+    :root {
       color-scheme: dark;
-      --bg: #101315; --surface: #1b1f23; --border: #323940; --field: #101315; --field-border: #4a535c;
-      --text: #eef0f2; --muted: #c3cad1; --accent: #3bfeb7; --accent-text: #06231a; --accent-disabled: #4a535c;
-      --ok: #6ee7a8; --err: #ff9b92; --info-bg: rgba(59,254,183,.12); --bad-bg: rgba(255,155,146,.14); --focus: #3bfeb7;
-      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+      --bg: #0d1012; --surface: #1b1f23; --surface-2: #22272c; --border: #323940; --field: #101315; --field-border: #4a535c;
+      --text: #eef0f2; --muted: #b5bdc5; --accent: #3bfeb7; --accent-hover: #6dfec9; --accent-text: #06231a;
+      --accent-soft: rgba(59,254,183,.12); --accent-disabled: #4a535c;
+      --ok: #6ee7a8; --err: #ff9b92; --info-bg: rgba(59,254,183,.08); --info-edge: #3bfeb7;
+      --bad-bg: rgba(255,155,146,.10); --bad-edge: #ff9b92; --focus: #3bfeb7;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.4);
     }
   }
 
@@ -40,11 +37,16 @@
     display: flex; align-items: center; justify-content: center; padding: 24px 16px;
   }
   .card {
-    width: 100%; max-width: 520px; background: var(--surface); color: var(--text);
-    border: 1px solid var(--border); border-radius: 14px; padding: 28px; box-shadow: var(--shadow);
+    width: 100%; max-width: 560px; background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden;
   }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
-  h1 { font-size: 20px; margin: 0; }
+  .head { padding: 22px 28px 18px; border-bottom: 1px solid var(--border); }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .02em; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  h1 .brand { font-weight: 800; letter-spacing: .08em; }
+  h1 .plus { color: var(--accent); font-weight: 700; }
+  h1 .partner { font-weight: 600; }
+  .body { padding: 20px 28px 4px; }
+  h2 { font-size: 16px; margin: 4px 0 2px; }
   p { margin: 6px 0 16px; line-height: 1.5; color: var(--muted); }
   p strong { color: var(--text); overflow-wrap: anywhere; }
   label { display: block; font-size: 13px; margin: 14px 0 6px; font-weight: 600; color: var(--text); }
@@ -58,127 +60,160 @@
     margin-right: 10px; padding: 6px 12px; border: 1px solid var(--field-border); border-radius: 6px;
     background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
   }
-  textarea { min-height: 112px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
-  input:focus-visible, textarea:focus-visible, button:focus-visible, a.btn:focus-visible {
+  textarea { min-height: 104px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+  input:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible {
     outline: 2px solid var(--focus); outline-offset: 2px;
   }
-  .btn, button {
-    display: inline-flex; align-items: center; justify-content: center; margin-top: 18px; padding: 11px 20px;
+
+  /* Each step ends with its actions in the bottom-right corner of the card. */
+  .footer {
+    display: flex; justify-content: flex-end; align-items: center; gap: 10px;
+    margin: 20px -28px 0; padding: 16px 28px; background: var(--surface-2); border-top: 1px solid var(--border);
+  }
+  button {
+    display: inline-flex; align-items: center; justify-content: center; padding: 10px 22px; min-height: 44px;
     border: 1px solid transparent; border-radius: 8px; background: var(--accent); color: var(--accent-text);
-    font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; min-height: 44px;
+    font: inherit; font-weight: 600; cursor: pointer;
   }
-  .btn.secondary, button.secondary { background: transparent; color: var(--text); border-color: var(--field-border); }
-  button.theme {
-    margin: 0; min-height: 36px; padding: 6px 12px; font-size: 13px; font-weight: 500;
-    background: transparent; color: var(--muted); border-color: var(--border);
-  }
+  button:hover:not(:disabled) { background: var(--accent-hover); }
+  button.secondary { background: var(--surface); color: var(--text); border-color: var(--field-border); }
+  button.secondary:hover:not(:disabled) { background: var(--accent-soft); }
   button:disabled { background: var(--accent-disabled); color: #fff; cursor: default; }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-  .err { color: var(--err); margin-top: 12px; min-height: 1.2em; font-size: 14px; }
-  .ok { color: var(--ok); font-weight: 600; }
-  .status { font-size: 14px; padding: 10px 12px; border-radius: 8px; background: var(--info-bg); color: var(--text); margin: 8px 0 14px; }
-  .status.bad { background: var(--bad-bg); }
-  hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0 4px; }
+
+  /* The two ways in, as large tiles. */
+  .launch { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 4px; }
+  .tile {
+    display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 12px; text-decoration: none;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    transition: border-color .15s, background .15s, transform .15s;
+  }
+  .tile:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+  .tile.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .tile.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .tile svg { width: 28px; height: 28px; flex: none; }
+  .tile .t { font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tile .d { font-size: 13px; line-height: 1.4; opacity: .85; }
+
+  .err { color: var(--err); margin-top: 12px; font-size: 14px; }
+  .err:empty { display: none; }
+  .ok { color: var(--ok); font-weight: 600; display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+  .ok svg { width: 20px; height: 20px; }
+  .status {
+    font-size: 14px; line-height: 1.5; padding: 10px 14px; border-radius: 8px; margin: 0 0 16px;
+    background: var(--info-bg); border-left: 4px solid var(--info-edge); color: var(--text);
+  }
+  .status.bad { background: var(--bad-bg); border-left-color: var(--bad-edge); }
+  .section-title { font-size: 14px; font-weight: 700; margin: 24px 0 2px; }
+  .hint { font-size: 14px; margin: 2px 0 8px; }
   [hidden] { display: none !important; }
 
   @media (max-width: 480px) {
     body { align-items: flex-start; padding: 12px; }
-    .card { padding: 20px 16px; border-radius: 12px; }
-    .btn, button:not(.theme) { width: 100%; }
-    .actions { flex-direction: column; }
+    .head { padding: 18px 16px 14px; }
+    .body { padding: 16px 16px 4px; }
+    .footer { margin: 20px -16px 0; padding: 14px 16px; }
+    .launch { grid-template-columns: 1fr; }
   }
   @media (max-height: 560px) { body { align-items: flex-start; } }
 </style>
-<script>
-  // Applied before first paint so the page never flashes the wrong theme.
-  try { const t = localStorage.getItem("posibli-setup-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
-</script>
 </head>
 <body>
 <main class="card">
   <div class="head">
-    <h1>Posibli</h1>
-    <button id="theme" class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+    <h1><span class="brand">POSIBLI</span><span class="plus">+</span><span class="partner">Inventonet</span></h1>
   </div>
-  <div id="status" class="status" role="status" hidden></div>
 
-  <section id="key-step" hidden>
-    <p>Enter the product key you received to activate this computer.</p>
-    <label for="key">Product key</label>
-    <textarea id="key" spellcheck="false" autocomplete="off" placeholder="POSIBLI…"></textarea>
-    <label for="file">or load the key file (.lic)</label>
-    <input id="file" type="file" accept=".lic,.txt">
-    <button id="key-go" type="button">Activate</button>
-    <div id="key-err" class="err" role="alert"></div>
-  </section>
+  <div class="body">
+    <div id="status" class="status" role="status" hidden></div>
 
-  <section id="owner-step" hidden>
-    <p>Create the owner account for <strong id="tenant-name"></strong>. You will use it to sign in and manage the store.</p>
-    <label for="username">Username</label>
-    <input id="username" autocomplete="username">
-    <label for="password">Password (at least 8 characters)</label>
-    <input id="password" type="password" autocomplete="new-password">
-    <label for="password2">Repeat password</label>
-    <input id="password2" type="password" autocomplete="new-password">
-    <button id="owner-go" type="button">Create owner</button>
-    <div id="owner-err" class="err" role="alert"></div>
-  </section>
+    <section id="key-step" hidden>
+      <h2>Activate this computer</h2>
+      <p>Enter the product key you received.</p>
+      <label for="key">Product key</label>
+      <textarea id="key" spellcheck="false" autocomplete="off" placeholder="POSIBLI…"></textarea>
+      <label for="file">or load the key file (.lic)</label>
+      <input id="file" type="file" accept=".lic,.txt">
+      <div id="key-err" class="err" role="alert"></div>
+      <div class="footer"><button id="key-go" type="button">Activate</button></div>
+    </section>
 
-  <section id="done-step" hidden>
-    <p class="ok">Everything is set up.</p>
-    <div class="actions">
-      <a class="btn" href="/">Open the back office</a>
-      <a class="btn secondary" href="/kiosk/">Open the cashier in this window</a>
-    </div>
-    <hr>
-    <p id="renew-hint" style="font-size:14px">To renew, enter a newer product key below.</p>
-    <textarea id="key2" spellcheck="false" autocomplete="off" placeholder="Paste a renewed product key"></textarea>
-    <button id="renew-go" class="secondary" type="button">Apply key</button>
-    <div id="renew-err" class="err" role="alert"></div>
-  </section>
+    <section id="owner-step" hidden>
+      <h2>Create the owner account</h2>
+      <p>For <strong id="tenant-name"></strong>. You will use it to sign in and manage the store.</p>
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username">
+      <label for="password">Password (at least 8 characters)</label>
+      <input id="password" type="password" autocomplete="new-password">
+      <label for="password2">Repeat password</label>
+      <input id="password2" type="password" autocomplete="new-password">
+      <div id="owner-err" class="err" role="alert"></div>
+      <div class="footer"><button id="owner-go" type="button">Create owner</button></div>
+    </section>
+
+    <section id="done-step" hidden>
+      <p class="ok">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>
+        Everything is set up.
+      </p>
+      <div class="launch">
+        <a class="tile primary" href="/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span class="t">Back Office <span aria-hidden="true">→</span></span>
+          <span class="d">Products, inventory, reports, staff and settings.</span>
+        </a>
+        <a class="tile" href="/kiosk/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4M7 8h4M7 11h7"/></svg>
+          <span class="t">Cashier <span aria-hidden="true">→</span></span>
+          <span class="d">Ring up sales in this window.</span>
+        </a>
+      </div>
+
+      <div class="section-title">Renew your license</div>
+      <p class="hint">Paste a newer product key here.</p>
+      <label for="key2" hidden>Renewed product key</label>
+      <textarea id="key2" spellcheck="false" autocomplete="off" placeholder="POSIBLI…" aria-label="Renewed product key"></textarea>
+      <div id="renew-err" class="err" role="alert"></div>
+      <div class="footer"><button id="renew-go" type="button">Apply key</button></div>
+    </section>
+  </div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const api = async (url, opts) => { const r = await fetch(url, opts); let b = {}; try { b = await r.json(); } catch {} return { ok: r.ok, body: b }; };
 const post = (url, data) => api(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
 
-const root = document.documentElement;
-const systemDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
-const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : systemDark());
-function paintThemeButton() { $("theme").textContent = isDark() ? "Light mode" : "Dark mode"; }
-$("theme").onclick = () => {
-  const next = isDark() ? "light" : "dark";
-  root.dataset.theme = next;
-  try { localStorage.setItem("posibli-setup-theme", next); } catch {}
-  paintThemeButton();
-};
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintThemeButton);
-paintThemeButton();
-
 async function refresh() {
   const [lic, setup] = await Promise.all([api("/api/desktop/license"), api("/api/desktop/setup")]);
   const s = lic.body;
-  const st = $("status"); st.hidden = !s.message; st.textContent = s.message || ""; st.className = "status" + (s.blocked || s.readOnly || s.state === "grace" ? " bad" : "");
+  const st = $("status"); st.hidden = !s.message; st.textContent = s.message || ""; // A first run with no key yet is not a problem, so it gets the calm style; anything that needs action is highlighted.
+  const needsAction = (s.blocked && s.reason !== "missing") || s.readOnly || s.state === "grace" || s.state === "expiring";
+  st.className = "status" + (needsAction ? " bad" : "");
   $("key-step").hidden = setup.body.needsKey === false;
   $("owner-step").hidden = !setup.body.needsSetup;
   $("done-step").hidden = !(setup.body.ownerExists && s.licensed && !s.blocked);
   if (setup.body.tenant) $("tenant-name").textContent = setup.body.tenant.name;
 }
 $("file").addEventListener("change", async (e) => { const f = e.target.files[0]; if (f) $("key").value = (await f.text()).trim(); });
-async function activate(textEl, errEl) {
+async function activate(textEl, errEl, btn) {
   errEl.textContent = "";
-  const r = await post("/api/desktop/license", { key: textEl.value.trim() });
-  if (!r.ok) { errEl.textContent = r.body.message || "That key was not accepted."; return; }
-  textEl.value = ""; await refresh();
+  btn.disabled = true;
+  try {
+    const r = await post("/api/desktop/license", { key: textEl.value.trim() });
+    if (!r.ok) { errEl.textContent = r.body.message || "That key was not accepted."; return; }
+    textEl.value = ""; await refresh();
+  } finally { btn.disabled = false; }
 }
-$("key-go").onclick = () => activate($("key"), $("key-err"));
-$("renew-go").onclick = () => activate($("key2"), $("renew-err"));
+$("key-go").onclick = () => activate($("key"), $("key-err"), $("key-go"));
+$("renew-go").onclick = () => activate($("key2"), $("renew-err"), $("renew-go"));
 $("owner-go").onclick = async () => {
   $("owner-err").textContent = "";
   if ($("password").value !== $("password2").value) { $("owner-err").textContent = "The passwords do not match."; return; }
-  const r = await post("/api/desktop/setup", { username: $("username").value, password: $("password").value });
-  if (!r.ok) { $("owner-err").textContent = r.body.message || "Setup failed."; return; }
-  await refresh();
+  $("owner-go").disabled = true;
+  try {
+    const r = await post("/api/desktop/setup", { username: $("username").value, password: $("password").value });
+    if (!r.ok) { $("owner-err").textContent = r.body.message || "Setup failed."; return; }
+    await refresh();
+  } finally { $("owner-go").disabled = false; }
 };
 refresh();
 </script>

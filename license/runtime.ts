@@ -23,7 +23,9 @@ export function extractLicenseToken(input: unknown): string | null {
   return match ? match[0] : null;
 }
 
-const day = (epochSeconds: number) => new Date(epochSeconds * 1000).toISOString().slice(0, 10);
+// "December 7, 2026". UTC, like the key's own expiry, so the day shown never shifts with the PC's time zone.
+const DAY_FORMAT = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+const day = (epochSeconds: number) => DAY_FORMAT.format(new Date(epochSeconds * 1000));
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const INVALID_MESSAGES: Record<InvalidReason, string> = {
