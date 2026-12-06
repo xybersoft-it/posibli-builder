@@ -11,7 +11,7 @@ import {
   type BackupKind,
 } from './backup';
 import { ensureFirewallRule, type FirewallResult } from './firewall';
-import { buildHandlers, isTrustedUrl, registerIpc, type AppActions } from './ipc';
+import { buildHandlers, isTrustedUrl, registerIpc, type AppActions, type UpdatesStatus } from './ipc';
 import { getHostInfo } from './network';
 import { PortUnavailableError, candidatePorts, PREFERRED_PORT, PORT_RANGE_SIZE } from './ports';
 import { ServerController } from './server-controller';
@@ -264,7 +264,24 @@ const actions: AppActions = {
   backupNow: () => runBackup('manual'),
   restore: chooseAndRestore,
   exportAll: exportFlow,
+  updatesState: updatesStatus,
+  checkForUpdates: async () => {
+    await updates?.check({ manual: true });
+    return updatesStatus();
+  },
+  installUpdate: async () => {
+    if (updates?.state().status !== 'ready') {
+      throw Object.assign(new Error('No update has been downloaded yet. Check for updates first.'), { code: 'UPDATE_NOT_READY' });
+    }
+    await updates.promptInstall();
+    return updatesStatus();
+  },
 };
+
+function updatesStatus(): UpdatesStatus {
+  const state = updates?.state() ?? { status: 'disabled' as const, reason: 'not started' };
+  return { ...state, currentVersion: app.getVersion() };
+}
 
 // ── Tray ─────────────────────────────────────────────────────────────────────
 

@@ -20,6 +20,9 @@ export const CHANNELS = {
   backupExport: 'backup:export',
   hostInfo: 'host:info',
   hostOpenFirewall: 'host:open-firewall',
+  updatesState: 'updates:state',
+  updatesCheck: 'updates:check',
+  updatesInstall: 'updates:install',
 } as const;
 
 export type ChannelName = (typeof CHANNELS)[keyof typeof CHANNELS];

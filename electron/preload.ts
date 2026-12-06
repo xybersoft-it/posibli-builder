@@ -26,6 +26,13 @@ const api = Object.freeze({
     info: () => call(CHANNELS.hostInfo),
     openFirewall: () => call(CHANNELS.hostOpenFirewall),
   }),
+  // Settings › Desktop app updates (posibli-integration client). Each returns
+  // { status, currentVersion, version?, percent?, message?, reason? }.
+  updates: Object.freeze({
+    state: () => call(CHANNELS.updatesState),
+    check: () => call(CHANNELS.updatesCheck),
+    install: () => call(CHANNELS.updatesInstall),
+  }),
 });
 
 contextBridge.exposeInMainWorld('posibli', api);
