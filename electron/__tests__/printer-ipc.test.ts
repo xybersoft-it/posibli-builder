@@ -149,7 +149,21 @@ describe('IPC surface', () => {
     backupNow: async () => ({ name: 'n', path: 'p', kind: 'manual', createdAt: '', sizeBytes: 1 }),
     restore: async () => ({ restored: true }),
     exportAll: async () => null,
+    updatesState: () => ({ status: 'idle', currentVersion: '1.6.1' }),
+    checkForUpdates: async () => ({ status: 'downloading', version: '1.6.2', percent: 0, currentVersion: '1.6.1' }),
+    installUpdate: async () => {
+      throw Object.assign(new Error('No update has been downloaded yet. Check for updates first.'), { code: 'UPDATE_NOT_READY' });
+    },
   };
+
+  it('exposes the updater to the dashboard: state, check, and install (refused until downloaded)', async () => {
+    const handlers = buildHandlers(svc, actions);
+    expect(await invoke(handlers[CHANNELS.updatesState], undefined)).toEqual({ ok: true, data: { status: 'idle', currentVersion: '1.6.1' } });
+    expect(await invoke(handlers[CHANNELS.updatesCheck], undefined)).toMatchObject({ ok: true, data: { status: 'downloading', version: '1.6.2' } });
+    expect(await invoke(handlers[CHANNELS.updatesInstall], undefined)).toEqual({
+      ok: false, code: 'UPDATE_NOT_READY', message: 'No update has been downloaded yet. Check for updates first.',
+    });
+  });
 
   it('has exactly one handler per channel', () => {
     const handlers = buildHandlers(svc, actions);

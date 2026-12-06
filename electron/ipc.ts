@@ -3,6 +3,7 @@ import type { PrinterService } from './printer/service';
 import type { BackupInfo, ExportResult } from './backup';
 import type { HostInfo } from './network';
 import type { FirewallResult } from './firewall';
+import type { UpdatesState } from './updates';
 
 /** What the app (main.ts) provides to the renderer beyond printing. */
 export interface AppActions {
@@ -14,7 +15,15 @@ export interface AppActions {
   restore(name: string): Promise<{ restored: boolean }>;
   /** Lets the user pick a folder in a native dialog, then exports. Null when cancelled. */
   exportAll(): Promise<ExportResult | null>;
+  /** The updater's state plus the running version (the dashboard's "Desktop app updates" card). */
+  updatesState(): UpdatesStatus;
+  /** Same as the tray's "Check for updates...": native dialogs report "up to date", errors, or offer the install. */
+  checkForUpdates(): Promise<UpdatesStatus>;
+  /** Same as the tray's "Restart to update to X": asks in a native dialog first. */
+  installUpdate(): Promise<UpdatesStatus>;
 }
+
+export type UpdatesStatus = UpdatesState & { currentVersion: string };
 
 export type IpcReply<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string };
 export type Handler = (payload: unknown) => unknown | Promise<unknown>;
@@ -47,6 +56,9 @@ export function buildHandlers(printer: PrinterService | null, actions: AppAction
     [CHANNELS.backupExport]: () => actions.exportAll(),
     [CHANNELS.hostInfo]: () => actions.hostInfo(),
     [CHANNELS.hostOpenFirewall]: () => actions.openFirewall(),
+    [CHANNELS.updatesState]: () => actions.updatesState(),
+    [CHANNELS.updatesCheck]: () => actions.checkForUpdates(),
+    [CHANNELS.updatesInstall]: () => actions.installUpdate(),
   };
 }
 
