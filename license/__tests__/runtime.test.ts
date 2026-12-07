@@ -434,3 +434,113 @@ describe("device seats", () => {
     expect(await e.runtime.devices.register("d", "D")).toMatchObject({ ok: true });
   });
 });
+
+describe("trial keys", () => {
+  const trialToken = (over: object = {}) => token({ plan: "enterprise", fo: { enabled: [], disabled: [] }, trial: true, grace: 0, seats: 3, ...over });
+
+  /** A runtime that records every onEntitlementsChange call. */
+  async function bootTrial(now: number, tok = trialToken(), onEntitlementsChange: any = vi.fn()) {
+    const store = createMemoryLicenseStore();
+    await store.putToken(tok);
+    const clock = { t: now };
+    const runtime = createLicenseRuntime({
+      store, highWaterFile: createMemoryFileStore(), now: () => clock.t, publicKeys: keys.publicKeys,
+      onFirstKey: vi.fn(), onEntitlementsChange,
+    });
+    await runtime.start();
+    return { runtime, clock, store, onEntitlementsChange };
+  }
+
+  it("counts down the trial days with the full plan, and never mentions grace", async () => {
+    const { runtime } = await bootTrial(EXP - 60 * DAY);
+    expect(runtime.status()).toMatchObject({
+      state: "valid", trial: true, plan: "enterprise", keyPlan: "enterprise", daysLeft: 60, graceEndsAt: null, readOnly: false, seats: 3,
+    });
+    expect(runtime.status().message).toBe(
+      "Your Enterprise trial ends in 60 days (" + new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(EXP * 1000))
+      + "). After that the app keeps working on the Basic plan. Enter a product key to keep Enterprise features.",
+    );
+    const near = await bootTrial(EXP - DAY);
+    expect(near.runtime.status()).toMatchObject({ state: "expiring", daysLeft: 1, plan: "enterprise" });
+    expect(near.runtime.status().message).toMatch(/^Your Enterprise trial ends in 1 day \(/);
+  });
+
+  it("becomes Basic with no expiry and no read-only at the end of the trial, while running", async () => {
+    const { runtime, clock, onEntitlementsChange } = await bootTrial(EXP - 1);
+    const enterpriseFeatures = runtime.status().features;
+    expect(onEntitlementsChange).toHaveBeenLastCalledWith({
+      tenantId: "tenant-1", plan: "enterprise", featureOverrides: { enabled: [], disabled: [] }, businessUnitLimit: null,
+    });
+
+    clock.t = EXP;
+    const s = runtime.status();
+    expect(s).toMatchObject({ state: "trial_ended", trial: true, plan: "basic", keyPlan: "enterprise", readOnly: false, blocked: false, daysLeft: null, seats: 3 });
+    expect(s.message).toMatch(/^Your Enterprise trial ended on .*The app now runs on the Basic plan, with no expiry\./);
+    expect(s.features.length).toBeLessThan(enterpriseFeatures.length);
+    const lost = enterpriseFeatures.find((f) => !s.features.includes(f))!;
+    expect(runtime.hasFeature(lost)).toBe(false);
+    await runtime.flush();
+    expect(onEntitlementsChange).toHaveBeenLastCalledWith({
+      tenantId: "tenant-1", plan: "basic", featureOverrides: { enabled: [], disabled: [] }, businessUnitLimit: null,
+    });
+
+    clock.t = EXP + 3 * 365 * DAY; // years later: still Basic, still not read-only
+    expect(runtime.status()).toMatchObject({ state: "trial_ended", plan: "basic", readOnly: false });
+    await runtime.flush();
+    expect(onEntitlementsChange).toHaveBeenCalledTimes(2); // unchanged entitlements are not re-applied
+  });
+
+  it("a normal key still goes to grace and read-only at expiry", async () => {
+    const { runtime } = await bootTrial(EXP + 30 * DAY, token());
+    expect(runtime.status()).toMatchObject({ state: "expired", trial: false, readOnly: true, plan: "premium" });
+  });
+
+  it("accepts an ended trial key on a fresh install (Basic), and a paid key replaces a trial", async () => {
+    const store = createMemoryLicenseStore();
+    const clock = { t: EXP + DAY };
+    const applied: string[] = [];
+    const runtime = createLicenseRuntime({
+      store, highWaterFile: createMemoryFileStore(), now: () => clock.t, publicKeys: keys.publicKeys,
+      onFirstKey: vi.fn(), onEntitlementsChange: ({ plan }) => { applied.push(plan); },
+    });
+    await runtime.start();
+    const r = await runtime.enterKey(trialToken());
+    expect(r).toMatchObject({ ok: true, status: { state: "trial_ended", plan: "basic" } });
+    expect(applied).toEqual(["basic"]);
+
+    const paid = await runtime.enterKey(token({ iat: EXP, exp: EXP + 365 * DAY, plan: "enterprise" }));
+    expect(paid).toMatchObject({ ok: true, status: { state: "valid", trial: false, plan: "enterprise" } });
+    expect(applied).toEqual(["basic", "enterprise"]); // applied before enterKey answers
+  });
+
+  it("retries applying the plan after the app failed to", async () => {
+    let fail = true;
+    const errors: unknown[] = [];
+    const onEntitlementsChange = vi.fn(() => { if (fail) throw new Error("db busy"); });
+    const store = createMemoryLicenseStore();
+    await store.putToken(trialToken());
+    const runtime = createLicenseRuntime({
+      store, highWaterFile: createMemoryFileStore(), now: () => EXP + DAY, publicKeys: keys.publicKeys,
+      onEntitlementsChange, onError: (e) => errors.push(e),
+    });
+    await runtime.start();
+    expect(errors).toHaveLength(1);
+    fail = false;
+    runtime.status();
+    await runtime.flush();
+    expect(onEntitlementsChange).toHaveBeenCalledTimes(2);
+    runtime.status();
+    await runtime.flush();
+    expect(onEntitlementsChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the trial flag from a compact (POSIBLI2) key, the format the server issues", async () => {
+    const { encodeCompactPayload, b64urlEncode } = await import("../../../posibli-integration/shared/license");
+    const { sign } = await import("node:crypto");
+    const payload = { ...basePayload, plan: "enterprise" as const, trial: true as const, grace: 0 };
+    const part = b64urlEncode(encodeCompactPayload(payload));
+    const compact = `POSIBLI2.${part}.${b64urlEncode(sign(null, Buffer.from(`POSIBLI2.${part}`, "utf8"), keys.privateKey))}`;
+    const { runtime } = await bootTrial(EXP + DAY, compact);
+    expect(runtime.status()).toMatchObject({ state: "trial_ended", trial: true, plan: "basic" });
+  });
+});

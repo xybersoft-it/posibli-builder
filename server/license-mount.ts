@@ -30,6 +30,17 @@ export async function mountLicense(app: Express, opts: { dataDir: string; dbFile
     store,
     highWaterFile: createJsonFileStore(path.join(opts.dataDir, "clock.json")),
     onError: (e) => console.error("[license] non-fatal:", (e as Error)?.message ?? e),
+    // The plan in effect (the key's, or Basic after a trial) becomes the local tenant's plan, which is what the
+    // back office and the API check. Called at start, after a key is entered, and when a trial ends while running.
+    onEntitlementsChange: async ({ tenantId, plan, featureOverrides, businessUnitLimit }) => {
+      const { resolveTenantForOwnerId } = await import("../../posibli-integration/server/services/tenant-provisioning");
+      const { updateTenantEntitlements } = await import("../../posibli-integration/server/services/tenant-plan");
+      const { getPrismaClient } = await import("../../posibli-integration/server/database/postgres/client");
+      const id = await resolveTenantForOwnerId(tenantId, runtime.status().tenant?.name ?? "Store");
+      await updateTenantEntitlements(id, { plan, featureOverrides });
+      await getPrismaClient().tenant.update({ where: { id }, data: { businessUnitLimit } });
+      console.log(`[license] plan in effect: ${plan}`);
+    },
     onFirstKey: async ({ tenantId, name }) => {
       // The local tenant: same id as the key's `tid`, so a key for another store is refused later.
       const { provisionTenantForOwner } = await import("../../posibli-integration/server/services/tenant-provisioning");

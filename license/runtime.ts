@@ -4,7 +4,7 @@ import {
 } from "../../posibli-integration/shared/license";
 import { resolveFeatures } from "../../posibli-integration/server/auth/plans";
 import type {
-  DeviceRecord, DeviceRegistry, EnterKeyResult, FileStore, InvalidReason, KeyErrorCode,
+  DeviceRecord, DeviceRegistry, EffectiveEntitlements, EnterKeyResult, FileStore, InvalidReason, KeyErrorCode,
   LicenseRuntime, LicenseRuntimeOptions, LicenseStatus, RegisterDeviceResult,
 } from "./types";
 
@@ -27,6 +27,10 @@ export function extractLicenseToken(input: unknown): string | null {
 const DAY_FORMAT = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 const day = (epochSeconds: number) => DAY_FORMAT.format(new Date(epochSeconds * 1000));
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const planName = (plan: string) => plan.charAt(0).toUpperCase() + plan.slice(1);
+const NO_OVERRIDES = { enabled: [] as string[], disabled: [] as string[] };
+/** After a trial: the Basic plan, no feature overrides. */
+const BASIC_FEATURES = Array.from(resolveFeatures("basic", NO_OVERRIDES)).sort();
 
 const INVALID_MESSAGES: Record<InvalidReason, string> = {
   missing: "No product key has been entered yet. Paste your product key (or load the .lic file) to start.",
@@ -66,15 +70,43 @@ function parseHighWater(text: string | null): number | null {
 
 const validMark = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
 
+/** The banner / screen text for a verified key in a given state. */
+function statusMessage(lic: LicensePayload, ev: ReturnType<typeof evaluateLicense>): string {
+  const plan = planName(lic.plan);
+  if (lic.trial) {
+    if (ev.state === "valid" || ev.state === "expiring") {
+      return `Your ${plan} trial ends in ${plural(ev.daysLeft, "day")} (${day(lic.exp)}). After that the app keeps working on the Basic plan. Enter a product key to keep ${plan} features.`;
+    }
+    if (ev.state === "trial_ended") {
+      return `Your ${plan} trial ended on ${day(lic.exp)}. The app now runs on the Basic plan, with no expiry. Enter a product key to upgrade.`;
+    }
+  }
+  switch (ev.state) {
+    case "valid":
+      return `Your license is active until ${day(lic.exp)}.`;
+    case "expiring":
+      return `Your license expires in ${plural(ev.daysLeft, "day")} (${day(lic.exp)}). Enter a renewed product key before then.`;
+    case "grace":
+      return `Your license expired on ${day(lic.exp)}. Everything still works for ${plural(ev.graceDaysLeft, "more day")}. Enter a renewed product key now.`;
+    case "expired":
+      return `Your license expired on ${day(lic.exp)}. The app is read-only: you can sign in, view reports and export your data, but cannot make sales or changes. Enter a renewed product key to continue.`;
+    default:
+      return "This product key is not valid yet. The computer's clock looks wrong or was set before the key was issued. Correct the date and time, then restart the app.";
+  }
+}
+
 type Verified = { license: LicensePayload } | { reason: InvalidReason };
 
 export function createLicenseRuntime(options: LicenseRuntimeOptions): LicenseRuntime {
-  const { store, highWaterFile, onFirstKey, onError } = options;
+  const { store, highWaterFile, onFirstKey, onError, onEntitlementsChange } = options;
   const publicKeys = options.publicKeys ?? LICENSE_PUBLIC_KEYS;
   const clock = options.now ?? options.clock ?? (() => Math.floor(Date.now() / 1000));
 
   let verified: Verified = { reason: "missing" };
   let features: string[] = [];
+  /** JSON of the entitlements last applied through onEntitlementsChange; null = apply on the next status check. */
+  let appliedEntitlements: string | null = null;
+  let applyChain: Promise<void> = Promise.resolve();
   let highWater = 0;
   let persistedHighWater = -1;
   let persistChain: Promise<void> = Promise.resolve();
@@ -120,42 +152,50 @@ export function createLicenseRuntime(options: LicenseRuntimeOptions): LicenseRun
       : [];
   }
 
+  /** Hands changed entitlements to the app, one at a time; a failure is retried at the next status check. */
+  function applyEntitlements(next: EffectiveEntitlements) {
+    const key = JSON.stringify(next);
+    if (!onEntitlementsChange || key === appliedEntitlements) return;
+    appliedEntitlements = key;
+    applyChain = applyChain.then(async () => {
+      try {
+        await onEntitlementsChange(next);
+      } catch (err) {
+        if (appliedEntitlements === key) appliedEntitlements = null;
+        onError?.(err);
+      }
+    });
+  }
+
   function status(): LicenseStatus {
     const now = currentTime();
     if (!("license" in verified)) {
       const reason = verified.reason;
       return {
-        state: "invalid", reason, message: INVALID_MESSAGES[reason], licensed: false, readOnly: false, blocked: true,
-        tenant: null, licenseId: null, plan: null, features: [], businessUnitLimit: null, seats: 0,
+        state: "invalid", reason, message: INVALID_MESSAGES[reason], licensed: false, trial: false, readOnly: false, blocked: true,
+        tenant: null, licenseId: null, plan: null, keyPlan: null, features: [], businessUnitLimit: null, seats: 0,
         issuedAt: null, expiresAt: null, graceEndsAt: null, daysLeft: null, graceDaysLeft: 0,
       };
     }
     const lic = verified.license;
     const ev = evaluateLicense(lic, now);
-    const graceEndsAt = lic.exp + lic.grace * DAY;
+    const trial = lic.trial === true;
+    const trialEnded = ev.state === "trial_ended";
+    const plan = trialEnded ? "basic" : lic.plan;
+    const graceEndsAt = trial ? null : lic.exp + lic.grace * DAY;
     const blocked = ev.state === "not_yet_valid";
-    let message: string;
-    switch (ev.state) {
-      case "valid":
-        message = `Your license is active until ${day(lic.exp)}.`;
-        break;
-      case "expiring":
-        message = `Your license expires in ${plural(ev.daysLeft, "day")} (${day(lic.exp)}). Enter a renewed product key before then.`;
-        break;
-      case "grace":
-        message = `Your license expired on ${day(lic.exp)}. Everything still works for ${plural(ev.graceDaysLeft, "more day")}. Enter a renewed product key now.`;
-        break;
-      case "expired":
-        message = `Your license expired on ${day(lic.exp)}. The app is read-only: you can sign in, view reports and export your data, but cannot make sales or changes. Enter a renewed product key to continue.`;
-        break;
-      default:
-        message = "This product key is not valid yet. The computer's clock looks wrong or was set before the key was issued. Correct the date and time, then restart the app.";
+    if (!blocked) {
+      applyEntitlements({
+        tenantId: lic.tid, plan, featureOverrides: trialEnded ? NO_OVERRIDES : lic.fo, businessUnitLimit: lic.bul,
+      });
     }
+    const message = statusMessage(lic, ev);
     return {
-      state: ev.state, message, licensed: true, readOnly: ev.state === "expired", blocked,
-      tenant: { id: lic.tid, name: lic.name }, licenseId: lic.lid, plan: lic.plan,
-      features: blocked ? [] : [...features], businessUnitLimit: lic.bul, seats: lic.seats,
-      issuedAt: lic.iat, expiresAt: lic.exp, graceEndsAt, daysLeft: ev.daysLeft, graceDaysLeft: ev.graceDaysLeft,
+      state: ev.state, message, licensed: true, trial, readOnly: ev.state === "expired", blocked,
+      tenant: { id: lic.tid, name: lic.name }, licenseId: lic.lid, plan, keyPlan: lic.plan,
+      features: blocked ? [] : trialEnded ? [...BASIC_FEATURES] : [...features], businessUnitLimit: lic.bul, seats: lic.seats,
+      issuedAt: lic.iat, expiresAt: lic.exp, graceEndsAt,
+      daysLeft: trialEnded ? null : ev.daysLeft, graceDaysLeft: ev.graceDaysLeft,
     };
   }
 
@@ -170,7 +210,9 @@ export function createLicenseRuntime(options: LicenseRuntimeOptions): LicenseRun
       adopt(result.ok ? { license: result.license } : { reason: result.reason });
     }
     await persistChain;
-    return status();
+    const current = status();
+    await applyChain; // the plan in effect is applied before the first request is served
+    return current;
   }
 
   // ----- key entry ----------------------------------------------------------------------------
@@ -222,8 +264,10 @@ export function createLicenseRuntime(options: LicenseRuntimeOptions): LicenseRun
     adopt({ license });
     persistedHighWater = -1;
     persist();
+    const next = status();
+    await applyChain; // e.g. a paid key after a trial: its plan is in effect when this answers
     return {
-      ok: true, firstRun, replaced: storedToken != null && storedToken.trim() !== token, status: status(),
+      ok: true, firstRun, replaced: storedToken != null && storedToken.trim() !== token, status: next,
     };
   }
 
@@ -278,9 +322,9 @@ export function createLicenseRuntime(options: LicenseRuntimeOptions): LicenseRun
     start,
     status,
     enterKey: (text) => withKeyLock(() => enterKeyLocked(text)),
-    hasFeature: (key) => status().state !== "not_yet_valid" && features.includes(key),
+    hasFeature: (key) => status().features.includes(key),
     currentTime,
-    flush: async () => { await persistChain; },
+    flush: async () => { await persistChain; await applyChain; },
     devices,
   };
 }
