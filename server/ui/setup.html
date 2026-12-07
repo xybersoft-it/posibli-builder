@@ -105,7 +105,24 @@
   .status.bad { background: var(--bad-bg); border-left-color: var(--bad-edge); }
   .section-title { font-size: 14px; font-weight: 700; margin: 24px 0 2px; }
   .hint { font-size: 14px; margin: 2px 0 8px; }
+  .code {
+    font-family: ui-monospace, Consolas, monospace; font-size: 20px; font-weight: 700; letter-spacing: .06em;
+    text-align: center; padding: 16px 12px; margin: 4px 0 12px; border-radius: 10px; overflow-wrap: anywhere;
+    background: var(--surface-2); border: 1px dashed var(--field-border); user-select: all;
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row button { min-height: 38px; padding: 6px 16px; }
+  label.check { display: flex; align-items: center; gap: 10px; font-weight: 600; margin: 18px 0 0; cursor: pointer; }
+  label.check input { width: 20px; height: 20px; margin: 0; }
+  input.mono { font-family: ui-monospace, Consolas, monospace; letter-spacing: .04em; }
+  a.link { color: var(--accent); margin-right: auto; font-size: 14px; }
   [hidden] { display: none !important; }
+  @media print {
+    body * { visibility: hidden; }
+    #code-step, #code-step * { visibility: visible; }
+    #code-step .row, #code-step label.check, #code-step .footer { display: none; }
+    #code-step { position: absolute; top: 0; left: 0; right: 0; }
+  }
 
   @media (max-width: 480px) {
     body { align-items: flex-start; padding: 12px; }
@@ -150,6 +167,39 @@
       <div class="footer"><button id="owner-go" type="button">Create owner</button></div>
     </section>
 
+    <section id="code-step" hidden>
+      <h2 id="code-title">Save your recovery code</h2>
+      <p id="code-intro">If you forget the owner password, this code is the only way to set a new one. Write it down or print it, and keep it somewhere safe, away from this computer. It is shown only once.</p>
+      <div id="code" class="code" aria-label="Recovery code"></div>
+      <div class="row">
+        <button id="code-copy" type="button" class="secondary">Copy</button>
+        <button id="code-save" type="button" class="secondary">Download</button>
+        <button id="code-print" type="button" class="secondary">Print</button>
+      </div>
+      <label class="check"><input id="code-ack" type="checkbox"> I have saved the recovery code</label>
+      <div class="footer"><button id="code-go" type="button" disabled>Continue</button></div>
+    </section>
+
+    <section id="recover-step" hidden>
+      <h2>Reset the owner password</h2>
+      <p>Enter the recovery code you saved when this store was set up, then choose a new password.
+        For a staff account, ask the owner to set a new password under Staff.</p>
+      <div id="recover-none" class="status bad" hidden>This store has no recovery code, so the owner password can't be reset here. Contact Posibli support.</div>
+      <div id="recover-form">
+        <label for="rcode">Recovery code</label>
+        <input id="rcode" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" class="mono">
+        <label for="rpassword">New password (at least 8 characters)</label>
+        <input id="rpassword" type="password" autocomplete="new-password">
+        <label for="rpassword2">Repeat new password</label>
+        <input id="rpassword2" type="password" autocomplete="new-password">
+        <div id="recover-err" class="err" role="alert"></div>
+      </div>
+      <div class="footer">
+        <a class="link" href="/">Back to sign in</a>
+        <button id="recover-go" type="button">Reset password</button>
+      </div>
+    </section>
+
     <section id="done-step" hidden>
       <p class="ok">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>
@@ -182,12 +232,54 @@ const $ = (id) => document.getElementById(id);
 const api = async (url, opts) => { const r = await fetch(url, opts); let b = {}; try { b = await r.json(); } catch {} return { ok: r.ok, body: b }; };
 const post = (url, data) => api(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
 
+const STEPS = ["key-step", "owner-step", "code-step", "recover-step", "done-step"];
+const only = (id) => STEPS.forEach((s) => { $(s).hidden = s !== id; });
+let afterCode = null; // what Continue does once the code is saved
+
+// A recovery code is shown once: after setup, after a reset, or when the owner makes a new one.
+function showCode(code, opts) {
+  $("code").textContent = code;
+  $("code-title").textContent = opts.title;
+  $("code-intro").textContent = opts.intro;
+  $("code-ack").checked = false;
+  $("code-go").disabled = true;
+  afterCode = opts.next;
+  only("code-step");
+}
+$("code-ack").onchange = () => { $("code-go").disabled = !$("code-ack").checked; };
+$("code-go").onclick = () => { $("code").textContent = ""; const next = afterCode; afterCode = null; next(); };
+$("code-copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("code").textContent); $("code-copy").textContent = "Copied"; }
+  catch { getSelection().selectAllChildren($("code")); }
+  setTimeout(() => { $("code-copy").textContent = "Copy"; }, 2000);
+};
+$("code-save").onclick = () => {
+  const text = "Posibli owner recovery code\n\n" + $("code").textContent +
+    "\n\nUse it at the sign-in page (Forgot password?) to set a new owner password. It works once; you then get a new one.\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  a.download = "posibli-recovery-code.txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("code-print").onclick = () => window.print();
+
 async function refresh() {
+  if (afterCode) return; // never hide a code that hasn't been saved yet
+  if (location.pathname === "/recover") {
+    const r = await api("/api/desktop/recover");
+    $("recover-none").hidden = r.body.available !== false;
+    $("recover-form").hidden = r.body.available === false;
+    $("recover-go").hidden = r.body.available === false;
+    only("recover-step");
+    return;
+  }
   const [lic, setup] = await Promise.all([api("/api/desktop/license"), api("/api/desktop/setup")]);
   const s = lic.body;
   const st = $("status"); st.hidden = !s.message; st.textContent = s.message || ""; // A first run with no key yet is not a problem, so it gets the calm style; anything that needs action is highlighted.
   const needsAction = (s.blocked && s.reason !== "missing") || s.readOnly || s.state === "grace" || s.state === "expiring";
   st.className = "status" + (needsAction ? " bad" : "");
+  $("code-step").hidden = true; $("recover-step").hidden = true;
   $("key-step").hidden = setup.body.needsKey === false;
   $("owner-step").hidden = !setup.body.needsSetup;
   $("done-step").hidden = !(setup.body.ownerExists && s.licensed && !s.blocked);
@@ -212,8 +304,32 @@ $("owner-go").onclick = async () => {
   try {
     const r = await post("/api/desktop/setup", { username: $("username").value, password: $("password").value });
     if (!r.ok) { $("owner-err").textContent = r.body.message || "Setup failed."; return; }
+    $("password").value = ""; $("password2").value = "";
+    if (r.body.recoveryCode) {
+      showCode(r.body.recoveryCode, {
+        title: "Save your recovery code",
+        intro: "If you forget the owner password, this code is the only way to set a new one. Write it down or print it, and keep it somewhere safe, away from this computer. It is shown only once.",
+        next: refresh,
+      });
+      return;
+    }
     await refresh();
   } finally { $("owner-go").disabled = false; }
+};
+$("recover-go").onclick = async () => {
+  $("recover-err").textContent = "";
+  if ($("rpassword").value !== $("rpassword2").value) { $("recover-err").textContent = "The passwords do not match."; return; }
+  $("recover-go").disabled = true;
+  try {
+    const r = await post("/api/desktop/recover", { code: $("rcode").value, password: $("rpassword").value });
+    if (!r.ok) { $("recover-err").textContent = r.body.message || "The password could not be reset."; return; }
+    $("rcode").value = ""; $("rpassword").value = ""; $("rpassword2").value = "";
+    showCode(r.body.recoveryCode, {
+      title: "Password reset. Save your new recovery code",
+      intro: `Sign in as "${r.body.username}" with your new password. The code you just used no longer works; this new one replaces it. Keep it somewhere safe. It is shown only once.`,
+      next: () => { location.href = "/"; },
+    });
+  } finally { $("recover-go").disabled = false; }
 };
 refresh();
 </script>

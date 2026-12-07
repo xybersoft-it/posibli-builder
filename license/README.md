@@ -103,10 +103,25 @@ licensed, running normally and no owner yet.
 
 ### `POST /api/desktop/setup`
 Body `{ username, password }` (username 3 to 64 of `A-Z a-z 0-9 . _ @ + -`, password 8 to 128).
-201 `{ ok: true, tenant }` after calling `createOwner({ username, password, tenantId })`. Errors:
+201 `{ ok: true, tenant, recoveryCode? }` after calling `createOwner({ username, password, tenantId })`
+(`recoveryCode` only when the `recovery` deps are given; shown once, only its hash is stored). Errors:
 400 `INVALID_INPUT`; 403 `LICENSE_REQUIRED` / `LICENSE_EXPIRED`; 409 `SETUP_DONE` (owner exists,
 checked through `hasOwner`) / `SETUP_IN_PROGRESS`; 500 `SETUP_FAILED` (retry allowed). The password
 is never echoed or logged here.
+
+### Owner password recovery (`recovery` deps, optional; without them these answer 404 `NOT_AVAILABLE`)
+The code: 25 Crockford base32 characters in five dash-separated groups (125 bits), from
+`license/recovery.ts`. Stored as the SHA-256 of the normalized code (upper case, no spaces or dashes,
+O→0, I/L→1), compared in constant time. Both POSTs below are allowed in read-only mode, like login.
+- `GET /api/desktop/recover`: `{ available }`: an owner exists and a code is stored. The client also
+  uses a 200 here to tell the desktop server from the cloud (shows "Forgot password?").
+- `POST /api/desktop/recover` `{ code, password }` (open): sets the owner password through
+  `resetOwnerPassword`, then replaces the code. 200 `{ ok, username, recoveryCode }` (the new code).
+  Errors: 400 `INVALID_INPUT`; 401 `WRONG_CODE`; 404 `NO_RECOVERY_CODE`; 409 `RECOVERY_IN_PROGRESS`;
+  429 `TOO_MANY_ATTEMPTS` (10 wrong codes per client address per 15 minutes, in memory).
+- `POST /api/desktop/recovery-code` `{ password }` (owner only, via `requireOwner`, then
+  `verifyOwnerPassword`): 200 `{ ok, recoveryCode }`, replacing the old one; 401 `WRONG_PASSWORD`.
+The page for it is `/recover` (the setup page, opened on its "forgot password" step).
 
 ### `/api/desktop/devices`
 - `GET` (owner only, via `requireOwner`): `{ seats, used, devices: [{ id, name, registeredAt, lastSeenAt }] }`.
