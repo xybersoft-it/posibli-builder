@@ -5,7 +5,9 @@
 import type { DesktopMigration } from "./open-database";
 import { LICENSE_MIGRATION } from "./license-store";
 // schema-migrations imports (added by desktop:migration:new)
+import { M002_desktop_signups } from "./schema-migrations/002-desktop-signups";
 
 export const DESKTOP_MIGRATIONS: DesktopMigration[] = [
   LICENSE_MIGRATION,
+  M002_desktop_signups,
 ];
