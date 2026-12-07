@@ -81,9 +81,36 @@ export async function mountLicense(app: Express, opts: { dataDir: string; dbFile
       } as any);
       ownerKnown = true;
     },
+    recovery: {
+      getCodeHash: () => store.getRecoveryHash(),
+      putCodeHash: (hash) => store.putRecoveryHash(hash),
+      resetOwnerPassword: async (password, req) => {
+        const { ownerStorage, auditStorage } = await import("../../posibli-integration/server/database/mongodb/storage");
+        const { OwnerModel, hashPassword } = await import("../../posibli-integration/server/models/owner");
+        const found = await OwnerModel.findOne({ role: "owner" }).select("id").lean() as { id?: string } | null;
+        const owner = found?.id ? await ownerStorage.findById(found.id) : null;
+        if (!owner) throw new Error("no owner account");
+        await ownerStorage.update(owner.id, { password_hash: await hashPassword(password) });
+        void auditStorage.record({
+          actor_id: owner.id, actor_username: owner.username, actor_display_name: owner.display_name, actor_role: owner.role,
+          owner_id: owner.id, action: "password_reset", target_type: "account", target_id: owner.id,
+          amount_cents: null, payment_method: null, store_id: owner.store_id ?? null,
+          detail: "Reset with the recovery code", ip: req.ip ?? null,
+        } as any);
+        return owner.username;
+      },
+      verifyOwnerPassword: async (req, password) => {
+        const { ownerStorage } = await import("../../posibli-integration/server/database/mongodb/storage");
+        const { verifyPassword } = await import("../../posibli-integration/server/models/owner");
+        const owner = req.owner?.userId ? await ownerStorage.findById(req.owner.userId) : null;
+        return Boolean(owner && owner.role === "owner" && await verifyPassword(password, owner.password_hash));
+      },
+    },
   }));
 
   app.get("/setup", (_req, res) => { res.type("html").send(setupHtml); });
+  // Same page: it opens on the "forgot password" step when loaded at /recover.
+  app.get("/recover", (_req, res) => { res.type("html").send(setupHtml); });
 
   // Browser navigations go to the setup page until a key is entered and the owner exists.
   app.use(async (req: Request, res: Response, next: NextFunction) => {

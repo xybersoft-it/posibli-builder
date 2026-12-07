@@ -25,6 +25,8 @@ export const DEFAULT_ALWAYS_ALLOW: PathRule[] = ["/api/health"];
 export const LOGIN_PATHS: PathRule[] = ["/api/auth/login", "/api/auth/login/mfa", "/api/auth/refresh", "/api/auth/logout"];
 export const KEY_ENTRY_PATHS: PathRule[] = ["/api/desktop/license"];
 export const DEVICE_PATHS: PathRule[] = ["/api/desktop/devices", /^\/api\/desktop\/devices\/[^/]+$/];
+/** Owner password recovery: like login, the owner must still be able to get in to export data or renew. */
+export const RECOVERY_PATHS: PathRule[] = ["/api/desktop/recover", "/api/desktop/recovery-code"];
 /** What stays reachable when the app refuses to run: key entry, status and the setup state. */
 export const DEFAULT_BLOCKED_ALLOW: PathRule[] = ["/api/desktop/license", "/api/desktop/setup"];
 
@@ -51,7 +53,7 @@ const matches = (rules: PathRule[], p: string) =>
 export function licenseGate(runtime: LicenseRuntime, options: LicenseGateOptions = {}): RequestHandler {
   const prefix = (options.apiPrefix ?? "/api").toLowerCase();
   const alwaysAllow = [...DEFAULT_ALWAYS_ALLOW, ...(options.alwaysAllow ?? [])];
-  const writeAllowed = [...LOGIN_PATHS, ...KEY_ENTRY_PATHS, ...DEVICE_PATHS, ...(options.writeExceptions ?? [])];
+  const writeAllowed = [...LOGIN_PATHS, ...KEY_ENTRY_PATHS, ...DEVICE_PATHS, ...RECOVERY_PATHS, ...(options.writeExceptions ?? [])];
   const blockedAllowed = [...DEFAULT_BLOCKED_ALLOW, ...(options.blockedAllow ?? [])];
 
   return (req: Request, res: Response, next: NextFunction) => {

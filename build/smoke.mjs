@@ -74,9 +74,12 @@ try {
     if (r.status !== 200 || !r.data.ok) throw new Error(JSON.stringify(r.data));
     return `plan ${r.data.status.plan}, state ${r.data.status.state}`;
   });
-  await step("owner setup creates the account once", async () => {
+  let recoveryCode;
+  await step("owner setup creates the account once and hands out a recovery code", async () => {
     const r = await j("POST", "/api/desktop/setup", { username: "smokeowner", password: "Sm0ke-Pass-123" });
     if (r.status !== 201) throw new Error(r.status + " " + JSON.stringify(r.data));
+    recoveryCode = r.data.recoveryCode;
+    if (!/^[0-9A-Z]{5}(-[0-9A-Z]{5}){4}$/.test(String(recoveryCode))) throw new Error("no recovery code");
     const again = await j("POST", "/api/desktop/setup", { username: "second", password: "Sm0ke-Pass-123" });
     if (again.status === 201) throw new Error("setup ran twice");
   });
@@ -94,12 +97,31 @@ try {
   await step("authenticated APIs answer (stores, items)", async () => {
     for (const u of ["/api/auth/me", "/api/stores", "/api/items"]) { const r = await j("GET", u, null, token); if (r.status >= 500) throw new Error(u + " -> " + r.status); }
   });
+  await step("owner makes a new recovery code; the old one stops working", async () => {
+    const wrong = await j("POST", "/api/desktop/recovery-code", { password: "not-the-password" }, token);
+    if (wrong.status !== 401) throw new Error("wrong password gave " + wrong.status);
+    const r = await j("POST", "/api/desktop/recovery-code", { password: "Sm0ke-Pass-123" }, token);
+    if (r.status !== 200 || !r.data.recoveryCode) throw new Error(r.status + " " + JSON.stringify(r.data));
+    const old = await j("POST", "/api/desktop/recover", { code: recoveryCode, password: "Unused-Pass-123" });
+    if (old.status !== 401) throw new Error("old code gave " + old.status);
+    recoveryCode = r.data.recoveryCode;
+  });
+  await step("forgot password: the recovery code sets a new owner password", async () => {
+    const page = await fetch(base + "/recover", { headers: { accept: "text/html" } });
+    if (page.status !== 200 || !(await page.text()).includes("recover-step")) throw new Error("/recover page " + page.status);
+    const r = await j("POST", "/api/desktop/recover", { code: recoveryCode.toLowerCase(), password: "N3w-Smoke-Pass" });
+    if (r.status !== 200 || r.data.username !== "smokeowner") throw new Error(r.status + " " + JSON.stringify(r.data));
+    if (r.data.recoveryCode === recoveryCode) throw new Error("code not replaced");
+    if ((await j("POST", "/api/auth/login", { username: "smokeowner", password: "Sm0ke-Pass-123" })).status === 200) throw new Error("old password still works");
+    const l = await j("POST", "/api/auth/login", { username: "smokeowner", password: "N3w-Smoke-Pass" });
+    if (l.status !== 200) throw new Error("new password refused: " + l.status);
+  });
   await stop();
   await step("restart on the same data folder keeps the license and owner", async () => {
     await start();
     const r = await j("GET", "/api/desktop/license");
     if (!r.data.licensed) throw new Error("license lost");
-    const l = await j("POST", "/api/auth/login", { username: "smokeowner", password: "Sm0ke-Pass-123" });
+    const l = await j("POST", "/api/auth/login", { username: "smokeowner", password: "N3w-Smoke-Pass" });
     if (l.status !== 200) throw new Error("owner lost: " + l.status);
   });
 } catch {

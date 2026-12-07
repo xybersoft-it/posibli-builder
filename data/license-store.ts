@@ -14,7 +14,9 @@ export const LICENSE_MIGRATION: DesktopMigration = {
   `,
 };
 
-export function createSqliteLicenseStore(file: string): LicenseStore & { close(): void } {
+export function createSqliteLicenseStore(file: string): LicenseStore & {
+  getRecoveryHash(): string | null; putRecoveryHash(hash: string): void; close(): void;
+} {
   const db = new Database(file);
   db.pragma("journal_mode = WAL"); db.pragma("synchronous = FULL"); db.pragma("busy_timeout = 10000");
   const getKv = db.prepare("SELECT value FROM _desktop_kv WHERE key = ?");
@@ -35,6 +37,9 @@ export function createSqliteLicenseStore(file: string): LicenseStore & { close()
         .run(d.id, d.name, d.registeredAt, d.lastSeenAt);
     },
     removeDevice: (id) => db.prepare("DELETE FROM _desktop_devices WHERE id = ?").run(id).changes > 0,
+    /** SHA-256 of the owner's recovery code (license/recovery.ts); the code itself is never stored. */
+    getRecoveryHash: () => get("owner.recovery_hash"),
+    putRecoveryHash: (hash: string) => { putKv.run("owner.recovery_hash", hash); },
     close: () => db.close(),
   };
 }

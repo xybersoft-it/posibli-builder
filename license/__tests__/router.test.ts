@@ -3,6 +3,7 @@ import express from "express";
 import request from "supertest";
 import {
   createLicenseRuntime, createMemoryLicenseStore, createMemoryFileStore, createDesktopLicenseRouter, licenseGate,
+  hashRecoveryCode, checkRecoveryCode,
 } from "../index";
 import { DAY, EXP, IAT, basePayload, makeToken, testKeys } from "./helpers";
 
@@ -10,7 +11,7 @@ const keys = testKeys();
 const token = (over: object = {}) => makeToken({ ...basePayload, ...over }, keys.privateKey);
 const PASSWORD = "correct-horse-battery";
 
-async function setup(opts: { now?: number; token?: string | null; ownerExists?: boolean; createOwner?: any } = {}) {
+async function setup(opts: { now?: number; token?: string | null; ownerExists?: boolean; createOwner?: any; recovery?: boolean } = {}) {
   const store = createMemoryLicenseStore();
   if (opts.token) await store.putToken(opts.token);
   const clock = { t: opts.now ?? IAT + 10 * DAY };
@@ -24,11 +25,18 @@ async function setup(opts: { now?: number; token?: string | null; ownerExists?: 
   const hasOwner = vi.fn(async () => owners.length > 0 || Boolean(opts.ownerExists));
   const requireOwner: express.RequestHandler = (req, res, next) =>
     req.header("x-test-owner") === "1" ? next() : void res.status(401).json({ message: "Sign in as the owner." });
+  const recoveryState = { hash: null as string | null, password: null as string | null };
+  const recovery = opts.recovery ? {
+    getCodeHash: vi.fn(async () => recoveryState.hash),
+    putCodeHash: vi.fn(async (h: string) => { recoveryState.hash = h; }),
+    resetOwnerPassword: vi.fn(async (p: string) => { recoveryState.password = p; return "shop.owner"; }),
+    verifyOwnerPassword: vi.fn(async (_req: any, p: string) => p === PASSWORD),
+  } : undefined;
   const app = express();
   app.use(licenseGate(runtime));
-  app.use(createDesktopLicenseRouter(runtime, { createOwner, hasOwner, requireOwner }));
+  app.use(createDesktopLicenseRouter(runtime, { createOwner, hasOwner, requireOwner, recovery }));
   app.post("/api/orders", (_req, res) => res.json({ ok: true }));
-  return { app, runtime, clock, onFirstKey, createOwner, hasOwner, owners };
+  return { app, runtime, clock, onFirstKey, createOwner, hasOwner, owners, recovery, recoveryState };
 }
 
 const ownerBody = { username: "shop.owner", password: PASSWORD };
@@ -318,5 +326,95 @@ describe("router has no shared global state", () => {
     const b = await setup({ token: null });
     expect((await request(a.app).get("/api/desktop/license")).body.state).toBe("valid");
     expect((await request(b.app).get("/api/desktop/license")).body.state).toBe("invalid");
+  });
+});
+
+describe("owner password recovery", () => {
+  const NEW_PASSWORD = "brand-new-password";
+
+  async function withOwner(over: { now?: number } = {}) {
+    const ctx = await setup({ token: token(), recovery: true, ...over });
+    const res = await request(ctx.app).post("/api/desktop/setup").send(ownerBody);
+    return { ...ctx, setupRes: res, code: res.body.recoveryCode as string };
+  }
+
+  it("setup returns a recovery code once and stores only its hash", async () => {
+    const { setupRes, code, recoveryState } = await withOwner();
+    expect(setupRes.status).toBe(201);
+    expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){4}$/);
+    expect(recoveryState.hash).toBe(hashRecoveryCode(code));
+    expect(recoveryState.hash).not.toContain(code.replace(/-/g, ""));
+  });
+
+  it("setup without recovery deps returns no code and the routes answer 404", async () => {
+    const { app } = await setup({ token: token() });
+    const res = await request(app).post("/api/desktop/setup").send(ownerBody);
+    expect(res.body.recoveryCode).toBeUndefined();
+    expect((await request(app).get("/api/desktop/recover")).status).toBe(404);
+  });
+
+  it("GET reports whether recovery is possible", async () => {
+    const { app } = await setup({ token: token(), recovery: true });
+    expect((await request(app).get("/api/desktop/recover")).body).toEqual({ available: false });
+    await request(app).post("/api/desktop/setup").send(ownerBody);
+    expect((await request(app).get("/api/desktop/recover")).body).toEqual({ available: true });
+  });
+
+  it("a right code (any case, spaces, look-alikes) resets the password and replaces the code", async () => {
+    const { app, code, recoveryState } = await withOwner();
+    const typed = ` ${code.toLowerCase().replace(/-/g, " ").replace(/0/g, "o").replace(/1/g, "l")} `;
+    const res = await request(app).post("/api/desktop/recover").send({ code: typed, password: NEW_PASSWORD });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, username: "shop.owner" });
+    expect(recoveryState.password).toBe(NEW_PASSWORD);
+    expect(res.body.recoveryCode).not.toBe(code);
+    expect(recoveryState.hash).toBe(hashRecoveryCode(res.body.recoveryCode));
+    // The used code no longer works.
+    const again = await request(app).post("/api/desktop/recover").send({ code, password: NEW_PASSWORD });
+    expect(again.status).toBe(401);
+    expect(again.body.code).toBe("WRONG_CODE");
+  });
+
+  it("a wrong code changes nothing", async () => {
+    const { app, recovery } = await withOwner();
+    const res = await request(app).post("/api/desktop/recover").send({ code: "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA", password: NEW_PASSWORD });
+    expect(res.status).toBe(401);
+    expect(recovery!.resetOwnerPassword).not.toHaveBeenCalled();
+  });
+
+  it("validates input", async () => {
+    const { app, code } = await withOwner();
+    expect((await request(app).post("/api/desktop/recover").send({ code, password: "short" })).status).toBe(400);
+    expect((await request(app).post("/api/desktop/recover").send({ password: NEW_PASSWORD })).status).toBe(400);
+  });
+
+  it("throttles wrong codes, then refuses even the right one for a while", async () => {
+    const { app, code } = await withOwner();
+    for (let i = 0; i < 10; i++) {
+      await request(app).post("/api/desktop/recover").send({ code: "WRONG", password: NEW_PASSWORD });
+    }
+    const res = await request(app).post("/api/desktop/recover").send({ code, password: NEW_PASSWORD });
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe("TOO_MANY_ATTEMPTS");
+  });
+
+  it("still works when the license has expired (read-only)", async () => {
+    const ctx = await setup({ token: token(), recovery: true });
+    const code = (await request(ctx.app).post("/api/desktop/setup").send(ownerBody)).body.recoveryCode;
+    ctx.clock.t = EXP + 30 * DAY;
+    const res = await request(ctx.app).post("/api/desktop/recover").send({ code, password: NEW_PASSWORD });
+    expect(res.status).toBe(200);
+  });
+
+  it("the owner can make a new code with their password; the old one stops working", async () => {
+    const { app, code, recoveryState } = await withOwner();
+    expect((await request(app).post("/api/desktop/recovery-code").send({ password: PASSWORD })).status).toBe(401);
+    const wrong = await request(app).post("/api/desktop/recovery-code").set("x-test-owner", "1").send({ password: "nope-nope" });
+    expect(wrong.status).toBe(401);
+    expect(wrong.body.code).toBe("WRONG_PASSWORD");
+    const res = await request(app).post("/api/desktop/recovery-code").set("x-test-owner", "1").send({ password: PASSWORD });
+    expect(res.status).toBe(200);
+    expect(recoveryState.hash).toBe(hashRecoveryCode(res.body.recoveryCode));
+    expect(checkRecoveryCode(code, recoveryState.hash!)).toBe(false);
   });
 });

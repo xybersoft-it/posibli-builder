@@ -1,5 +1,19 @@
 import express, { Router, type ErrorRequestHandler, type Request, type RequestHandler, type Response } from "express";
 import type { KeyErrorCode, LicenseRuntime, MaybePromise } from "./types";
+import { checkRecoveryCode, createRecoveryCode, hashRecoveryCode } from "./recovery";
+
+/**
+ * Owner password recovery. Setup hands out a one-time recovery code; only its hash is kept. Using it sets a new
+ * password and replaces the code with a new one.
+ */
+export interface DesktopOwnerRecoveryDeps {
+  getCodeHash(): MaybePromise<string | null>;
+  putCodeHash(hash: string): MaybePromise<void>;
+  /** Sets the owner's password (hash it inside) and returns the owner's username. */
+  resetOwnerPassword(password: string, req: Request): MaybePromise<string>;
+  /** True when `password` is the signed-in owner's current password (the route runs after `requireOwner`). */
+  verifyOwnerPassword(req: Request, password: string): MaybePromise<boolean>;
+}
 
 export interface DesktopLicenseRouterDeps {
   /** Creates the owner account for the tenant. Hash the password inside; it is never stored or logged here. */
@@ -8,7 +22,13 @@ export interface DesktopLicenseRouterDeps {
   hasOwner(): MaybePromise<boolean>;
   /** Auth middleware for the owner-only device calls (list and remove). */
   requireOwner: RequestHandler;
+  /** Optional: without it setup issues no recovery code and the recovery routes answer 404. */
+  recovery?: DesktopOwnerRecoveryDeps;
 }
+
+/** Wrong recovery codes allowed per client address in each window, so codes can't be tried in bulk. */
+const RECOVERY_MAX_FAILURES = 10;
+const RECOVERY_WINDOW_MS = 15 * 60_000;
 
 const KEY_STATUS: Record<KeyErrorCode, number> = {
   MALFORMED: 400, UNSUPPORTED_VERSION: 400, UNKNOWN_KEY: 400, BAD_SIGNATURE: 400, INVALID_PAYLOAD: 400,
@@ -30,6 +50,16 @@ const bodyOf = (req: Request): Record<string, unknown> =>
 export function createDesktopLicenseRouter(runtime: LicenseRuntime, deps: DesktopLicenseRouterDeps): Router {
   const router = Router();
   let creatingOwner = false;
+  let recovering = false;
+  const recoveryFailures = new Map<string, { count: number; since: number }>();
+  const now = () => Date.now();
+
+  /** Makes a new recovery code, stores its hash and returns the code (shown once, never stored). */
+  async function issueRecoveryCode(): Promise<string> {
+    const code = createRecoveryCode();
+    await deps.recovery!.putCodeHash(hashRecoveryCode(code));
+    return code;
+  }
 
   router.use("/api/desktop", (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
   router.use("/api/desktop", express.json({ limit: "32kb" }), express.text({ type: "text/plain", limit: "32kb" }));
@@ -96,15 +126,80 @@ export function createDesktopLicenseRouter(runtime: LicenseRuntime, deps: Deskto
         if (typeof password !== "string" || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
           return void res.status(400).json({ ok: false, code: "INVALID_INPUT", message: `Choose a password of ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.` });
         }
+        let recoveryCode: string | undefined;
         try {
+          // The code's hash is stored first: a stray hash without an owner is harmless, an owner without one is not.
+          if (deps.recovery) recoveryCode = await issueRecoveryCode();
           await deps.createOwner({ username, password, tenantId: status.tenant!.id });
         } catch {
           return void res.status(500).json({ ok: false, code: "SETUP_FAILED", message: "The owner account could not be created. Try again." });
         }
-        res.status(201).json({ ok: true, tenant: status.tenant });
+        res.status(201).json({ ok: true, tenant: status.tenant, ...(recoveryCode ? { recoveryCode } : {}) });
       } finally {
         creatingOwner = false;
       }
+    } catch (err) { next(err); }
+  });
+
+  // ----- owner password recovery ------------------------------------------------------------------
+
+  router.get("/api/desktop/recover", async (_req, res, next) => {
+    try {
+      if (!deps.recovery) return void res.status(404).json({ ok: false, code: "NOT_AVAILABLE" });
+      const available = Boolean(await deps.hasOwner()) && Boolean(await deps.recovery.getCodeHash());
+      res.json({ available });
+    } catch (err) { next(err); }
+  });
+
+  router.post("/api/desktop/recover", async (req: Request, res: Response, next) => {
+    try {
+      if (!deps.recovery) return void res.status(404).json({ ok: false, code: "NOT_AVAILABLE" });
+      const ip = req.ip ?? req.socket?.remoteAddress ?? "?";
+      const seen = recoveryFailures.get(ip);
+      if (seen && now() - seen.since > RECOVERY_WINDOW_MS) recoveryFailures.delete(ip);
+      if ((recoveryFailures.get(ip)?.count ?? 0) >= RECOVERY_MAX_FAILURES) {
+        return void res.status(429).json({ ok: false, code: "TOO_MANY_ATTEMPTS", message: "Too many wrong codes. Wait 15 minutes and try again." });
+      }
+      const body = bodyOf(req);
+      const password = body.password;
+      if (typeof body.code !== "string" || !body.code.trim()) {
+        return void res.status(400).json({ ok: false, code: "INVALID_INPUT", message: "Enter the recovery code." });
+      }
+      if (typeof password !== "string" || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
+        return void res.status(400).json({ ok: false, code: "INVALID_INPUT", message: `Choose a password of ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.` });
+      }
+      if (recovering) return void res.status(409).json({ ok: false, code: "RECOVERY_IN_PROGRESS", message: "A reset is already in progress. Try again." });
+      recovering = true;
+      try {
+        const stored = await deps.recovery.getCodeHash();
+        if (!stored || !(await deps.hasOwner())) {
+          return void res.status(404).json({ ok: false, code: "NO_RECOVERY_CODE", message: "This store has no recovery code." });
+        }
+        if (!checkRecoveryCode(body.code, stored)) {
+          const f = recoveryFailures.get(ip);
+          recoveryFailures.set(ip, f ? { ...f, count: f.count + 1 } : { count: 1, since: now() });
+          return void res.status(401).json({ ok: false, code: "WRONG_CODE", message: "That recovery code is not right. Check it and try again." });
+        }
+        recoveryFailures.delete(ip);
+        // Password first: if it fails, the old code still works. Then the used code is replaced (the lock above
+        // keeps two requests from using it at once).
+        const username = await deps.recovery.resetOwnerPassword(password, req);
+        const recoveryCode = await issueRecoveryCode();
+        res.json({ ok: true, username, recoveryCode });
+      } finally {
+        recovering = false;
+      }
+    } catch (err) { next(err); }
+  });
+
+  router.post("/api/desktop/recovery-code", deps.requireOwner, async (req: Request, res: Response, next) => {
+    try {
+      if (!deps.recovery) return void res.status(404).json({ ok: false, code: "NOT_AVAILABLE" });
+      const password = bodyOf(req).password;
+      if (typeof password !== "string" || !(await deps.recovery.verifyOwnerPassword(req, password))) {
+        return void res.status(401).json({ ok: false, code: "WRONG_PASSWORD", message: "Your password is not right." });
+      }
+      res.json({ ok: true, recoveryCode: await issueRecoveryCode() });
     } catch (err) { next(err); }
   });
 
