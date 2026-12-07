@@ -1,3 +1,6 @@
+# link to ../posibli-integration/node_modules, made once per checkout (see README.md)
+node_modules
+
 # build outputs
 data/generated/
 dist-desktop/
