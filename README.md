@@ -20,9 +20,18 @@ The cashier is built with same-origin API settings pinned in `build/build-client
 posibli-kiosk's own `.env` says (that file is for the web kiosk and local dev). The build fails if one of
 that `.env`'s API addresses or the dev backend address ends up in the bundle.
 
-`node_modules` is a committed symlink to `../posibli-integration/node_modules`, so every package
+`node_modules` is a link to `../posibli-integration/node_modules`, so every package
 (electron, electron-builder, esbuild, vitest, serialport, better-sqlite3, ...) is declared and installed
 in posibli-integration. Add any new desktop dependency there and run `npm install` there.
+
+The link is not in git (it is in `.gitignore`): Git for Windows can't check a symlink out as a working
+link. Make it once after cloning, from this folder:
+
+```
+cmd /c mklink /J node_modules ..\posibli-integration\node_modules
+```
+
+On macOS or Linux: `ln -s ../posibli-integration/node_modules node_modules`.
 
 ## Build
 
