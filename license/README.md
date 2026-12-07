@@ -52,11 +52,21 @@ extends a license. Deleting both copies cannot be detected (documented honest li
 ### States
 
 `valid`, `expiring` (14 days or fewer left), `grace`, `expired`, `not_yet_valid`, `invalid`
-(any `verifyLicense` failure, or no key: `reason` is the failure or `missing`).
+(any `verifyLicense` failure, or no key: `reason` is the failure or `missing`), and `trial_ended` (a trial key
+past its expiry: runs on the Basic plan with no overrides, no expiry and no read-only; `plan` is `basic`,
+`keyPlan` the key's plan, `daysLeft` null).
+
+### Plan in effect
+
+`onEntitlementsChange({ tenantId, plan, featureOverrides, businessUnitLimit })` is called at start (awaited
+before `start()` resolves), after a key is accepted (awaited before `enterKey` answers) and whenever the
+entitlements change while running, e.g. a trial ending, noticed on the next `status()`. Unchanged entitlements
+are not re-sent; a throw goes to `onError` and is retried at the next `status()`. The desktop writes them to the
+local tenant, which is what the back office and the API read.
 
 | State | Gate behaviour |
 |---|---|
-| valid, expiring, grace | nothing blocked |
+| valid, expiring, grace, trial_ended | nothing blocked |
 | expired | non-GET/HEAD/OPTIONS under `/api` get `403 LICENSE_READ_ONLY`, except login (`/api/auth/login`, `/login/mfa`, `/refresh`, `/logout`), `/api/desktop/license`, `/api/desktop/devices` (and `/:id`) |
 | not_yet_valid, invalid | everything under `/api` gets `403` (`LICENSE_NOT_YET_VALID`, `LICENSE_INVALID`, or `LICENSE_REQUIRED` when no key) except `/api/desktop/license`, `/api/desktop/setup`, `/api/health` |
 
@@ -71,10 +81,12 @@ Error bodies are `{ ok: false, code, message }`; `message` is plain language for
 
 ### `GET /api/desktop/license`
 Status, never the key:
-`{ state, reason?, message, licensed, readOnly, blocked, tenant: {id,name}|null, licenseId, plan,
-features: string[], businessUnitLimit: number|null, seats, issuedAt, expiresAt, graceEndsAt,
+`{ state, reason?, message, licensed, trial, readOnly, blocked, tenant: {id,name}|null, licenseId, plan,
+keyPlan, features: string[], businessUnitLimit: number|null, seats, issuedAt, expiresAt, graceEndsAt,
 daysLeft, graceDaysLeft, devices: { used, seats } }`
-(times are epoch seconds). The UI shows the banner from `state` and `daysLeft`/`graceDaysLeft`.
+(times are epoch seconds; `graceEndsAt` is null for trial keys). The UI shows the banner from `state` and
+`daysLeft`/`graceDaysLeft`. The Back Office's `DesktopTrialBanner` (posibli-integration client) reads `trial`,
+`keyPlan`, `daysLeft` and `expiresAt` to show the days left of a trial on every page.
 
 ### `POST /api/desktop/license`
 Body `{ "key": "<pasted key or .lic file text>" }` or `Content-Type: text/plain` with the text.

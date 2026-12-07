@@ -52,14 +52,19 @@ export interface LicenseStatus {
   message: string;
   /** True when a key was verified (any state except `invalid`). */
   licensed: boolean;
-  /** `expired`: reads work, writes are refused. */
+  /** True for a trial key (website signup): `daysLeft` counts down the trial; at its end the state becomes `trial_ended`. */
+  trial: boolean;
+  /** `expired`: reads work, writes are refused. `trial_ended` is never read-only: it runs on the Basic plan. */
   readOnly: boolean;
   /** `invalid` / `not_yet_valid`: the app refuses to run apart from key entry. */
   blocked: boolean;
   tenant: { id: string; name: string } | null;
   /** The key's public id (PSBL-XXXX-XXXX), safe to show to support. */
   licenseId: string | null;
+  /** The plan in effect: the key's plan, or "basic" once a trial has ended. */
   plan: "basic" | "premium" | "enterprise" | null;
+  /** The plan written in the key (differs from `plan` only after a trial has ended). */
+  keyPlan: "basic" | "premium" | "enterprise" | null;
   /** Sorted list of enabled feature keys (plan + overrides). Empty when blocked. */
   features: string[];
   /** Null means unlimited. */
@@ -87,6 +92,15 @@ export type RegisterDeviceResult =
   | { ok: true; created: boolean; device: DeviceRecord }
   | { ok: false; code: DeviceErrorCode; message: string };
 
+/** What the app must apply to the local tenant: plan, feature overrides and business-unit limit in effect. */
+export interface EffectiveEntitlements {
+  tenantId: string;
+  plan: "basic" | "premium" | "enterprise";
+  featureOverrides: { enabled: string[]; disabled: string[] };
+  /** Null means unlimited. */
+  businessUnitLimit: number | null;
+}
+
 export interface FirstKeyInfo {
   /** Becomes the local tenant's id. */
   tenantId: string;
@@ -113,6 +127,12 @@ export interface LicenseRuntimeOptions {
   publicKeys?: Readonly<Record<string, string>>;
   /** Called once on the first accepted key, to create the local tenant. If it throws the key is not stored. */
   onFirstKey?: (info: FirstKeyInfo) => MaybePromise<void>;
+  /**
+   * Called with the entitlements in effect whenever they change: at start, after a key is accepted, and when a
+   * trial ends while running (noticed on the next status check). Apply them to the local tenant. A throw is
+   * reported to `onError` and retried at the next status check.
+   */
+  onEntitlementsChange?: (entitlements: EffectiveEntitlements) => MaybePromise<void>;
   /** Called with non-fatal persistence errors (never with a key). */
   onError?: (error: unknown) => void;
 }
